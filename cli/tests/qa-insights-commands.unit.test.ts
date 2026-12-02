@@ -12,6 +12,8 @@ import {
   runRequirementsUpdate,
   runRequirementsReconcile,
   runTestPointsArchive,
+  runTestPointsDelete,
+  runTestPointsUpdate,
   runTestPointsList,
   runTestPointsReconcile,
 } from "../src/commands/qa-insights";
@@ -866,5 +868,36 @@ describe("R12–R14 requirements list — module-tree node listing", () => {
     const h = readHarness([new ApiError("API error 404", 404, {})]);
     await runRequirementsList(PRODUCT, { moduleTreeNodeId: NODE }, h.deps);
     expect(h.envelope.error?.type).toBe("not_found");
+  });
+});
+
+describe("testpoints update / delete", () => {
+  const TP = "019fcfa0-0000-7000-8000-000000000001";
+  const path = `/api/v1/public/openapi/product/${PRODUCT}/qa/testpoints/${TP}`;
+  test("update sends only the given fields via PATCH", async () => {
+    const h = harness([ok({ id: TP })]);
+    await runTestPointsUpdate(PRODUCT, TP, { body: JSON.stringify({ title: "Fixed", priority: "P1" }) }, h.deps);
+    expect(h.calls[0].method).toBe("PATCH");
+    expect(h.calls[0].path).toBe(path);
+    expect(h.calls[0].body).toEqual({ title: "Fixed", priority: "P1" });
+    expect(h.envelope.outcome).toBe("SUCCESS");
+  });
+  test("update rejects unknown keys and empty bodies without a request", async () => {
+    for (const body of [{ id: "x" }, {}]) {
+      const h = harness([]);
+      await runTestPointsUpdate(PRODUCT, TP, { body: JSON.stringify(body) }, h.deps);
+      expect(h.calls).toHaveLength(0);
+      expect(h.envelope.outcome).toBe("FAILURE");
+    }
+  });
+  test("delete sends DELETE without a body; dry-run sends nothing", async () => {
+    const h = harness([ok(null)]);
+    await runTestPointsDelete(PRODUCT, TP, {}, h.deps);
+    expect(h.calls[0].method).toBe("DELETE");
+    expect(h.calls[0].path).toBe(path);
+    expect(h.calls[0].body).toBeUndefined();
+    const d = harness([]);
+    await runTestPointsDelete(PRODUCT, TP, { dryRun: true }, d.deps);
+    expect(d.calls).toHaveLength(0);
   });
 });

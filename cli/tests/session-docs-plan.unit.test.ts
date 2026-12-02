@@ -1,7 +1,11 @@
+import {mkdtempSync, rmSync, writeFileSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
 import {describe, expect, it} from "vitest";
 import type {DailyApiJson} from "../src/lib/collect/types.js";
 import {
     collectDocCandidates,
+    gitNewnessOnDisk,
     isDocPath,
     selectDocCandidates,
     planDocs,
@@ -52,9 +56,10 @@ describe("collectDocCandidates", () => {
             ],
         })]);
         const got = selectDocCandidates(collectDocCandidates(r));
-        expect(got.map((c) => c.path)).toEqual(["docs/a.md"]);
+        expect(got.map((c) => c.path)).toEqual(["docs/a.md", "docs/b.md"]);
         expect(got[0]).toMatchObject({added: 50, created: true, abs_path: "/work/p/docs/a.md"});
-        expect(selectDocCandidates(collectDocCandidates(r), {includeEdited: true}).map((c) => c.path)).toEqual(["docs/a.md", "docs/b.md"]);
+        expect(got[1]).toMatchObject({created: false});
+        expect(selectDocCandidates(collectDocCandidates(r), {includeEdited: false}).map((c) => c.path)).toEqual(["docs/a.md"]);
     });
 
     it("falls back to the report-level inputs only for a session without its own changes", () => {
@@ -77,12 +82,12 @@ describe("selectDocCandidates", () => {
     const git = (verdicts: Record<string, "new" | "existing" | "unknown">) => (abs: string) => verdicts[abs.split("/").pop()!] ?? "unknown";
 
     it("lets git decide: existing files are edits, new ones are kept even when rewritten", () => {
-        const got = selectDocCandidates(collectDocCandidates(r), {gitNewness: git({"new.md": "new", "old.md": "existing", "rewritten.md": "new"})});
+        const got = selectDocCandidates(collectDocCandidates(r), {includeEdited: false, gitNewness: git({"new.md": "new", "old.md": "existing", "rewritten.md": "new"})});
         expect(got.map((c) => c.path)).toEqual(["rewritten.md", "new.md"]);
     });
 
     it("falls back to the report's hint when git cannot tell, and puts new before edited", () => {
-        const got = selectDocCandidates(collectDocCandidates(r), {includeEdited: true, gitNewness: git({"old.md": "existing"})});
+        const got = selectDocCandidates(collectDocCandidates(r), {gitNewness: git({"old.md": "existing"})});
         // new.md: hint says created; old.md: git says existing; rewritten.md: git unknown, hint says edited
         expect(got.map((c) => `${c.path}:${c.created}`)).toEqual(["new.md:true", "old.md:false", "rewritten.md:false"]);
     });
@@ -138,5 +143,47 @@ describe("planDocs", () => {
             fetchDatasets: async () => [],
         }));
         expect(none[0].status).toBe("no_dataset");
+    });
+});
+
+describe("gitNewnessOnDisk outside a git work tree", () => {
+    it("calls a file created after the session started new, even when the session edited it", () => {
+        const dir = mkdtempSync(join(tmpdir(), "docs-plan-"));
+        try {
+            const file = join(dir, "NOTE.md");
+            writeFileSync(file, "# note\n");
+            const before = new Date(Date.now() - 60_000).toISOString();
+            const after = new Date(Date.now() + 60_000).toISOString();
+            expect(gitNewnessOnDisk(file, before)).toBe("new");
+            expect(gitNewnessOnDisk(file, after)).toBe("unknown");
+            expect(gitNewnessOnDisk(file, undefined)).toBe("unknown");
+            expect(gitNewnessOnDisk(join(dir, "missing.md"), before)).toBe("unknown");
+        } finally {
+            rmSync(dir, {recursive: true, force: true});
+        }
+    });
+});
+
+describe("selectDocCandidates by modification time", () => {
+    const r = report([session({
+        time_range: {start: "2026-11-25T10:00:00Z", end: "2026-11-25T12:00:00Z"},
+        human_inputs: [{file_changes: [change("a.md", 10), change("b.md", 10), change("c.md", 8, 2)]}],
+    })]);
+    const at = (iso: string) => Date.parse(iso);
+    const mtimes: Record<string, number> = {
+        "a.md": at("2026-11-25T10:30:00Z"),
+        "b.md": at("2026-11-25T11:30:00Z"),
+        "c.md": at("2026-11-24T09:00:00Z"),
+    };
+    const mtimeMs = (abs: string) => mtimes[abs.split("/").pop()!];
+
+    it("drops a file not modified since the session started and lists the latest modified first", () => {
+        const got = selectDocCandidates(collectDocCandidates(r), {mtimeMs});
+        expect(got.map((c) => c.path)).toEqual(["b.md", "a.md"]);
+    });
+
+    it("keeps a file whose modification time cannot be read", () => {
+        const got = selectDocCandidates(collectDocCandidates(r), {mtimeMs: () => undefined});
+        expect(got.map((c) => c.path).sort()).toEqual(["a.md", "b.md", "c.md"]);
     });
 });

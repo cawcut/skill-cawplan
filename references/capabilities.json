@@ -1430,8 +1430,68 @@
         }
       }
     },
+    "qa.testpoints.update": {
+      "summary": "Update one test point's title, tags, group, priority, or category_code; send only the fields to change. CLI route: the result is wrapped as {outcome, command, meta, api, post_body|patch_body}; read the Open API envelope from `api`. outcome is SUCCESS, FAILURE, NOOP (nothing to change) or UNKNOWN (the write may or may not have happened: do not retry it, check with a read first). CLI-only: dry_run prints the patch body without sending it. CLI-only: body_file passes the same JSON from a file instead of body.",
+      "write": true,
+      "cli": {
+        "command": "qa-insights testpoints update",
+        "args": {
+          "product_id": "<product_id>",
+          "test_point_id": "<test_point_id>",
+          "body": "--body <json>",
+          "dry_run": "--dry-run",
+          "body_file": "--body-file <path>"
+        }
+      },
+      "mcp": {
+        "tool": "update_qa_test_point",
+        "args": {
+          "product_id": "product_id",
+          "test_point_id": "test_point_id",
+          "body": "body (object)"
+        }
+      },
+      "route_only": [
+        "dry_run",
+        "body_file"
+      ],
+      "example": {
+        "product_id": "<product_id>",
+        "test_point_id": "<test_point_id>",
+        "body": {
+          "title": "SSO login succeeds",
+          "priority": "P1"
+        }
+      }
+    },
+    "qa.testpoints.delete": {
+      "summary": "Delete one test point. Confirm the target with the user first. CLI route: the result is wrapped as {outcome, command, meta, api, post_body|patch_body}; read the Open API envelope from `api`. outcome is SUCCESS, FAILURE, NOOP (nothing to change) or UNKNOWN (the write may or may not have happened: do not retry it, check with a read first). CLI-only: dry_run prints the target without sending the request.",
+      "write": true,
+      "cli": {
+        "command": "qa-insights testpoints delete",
+        "args": {
+          "product_id": "<product_id>",
+          "test_point_id": "<test_point_id>",
+          "dry_run": "--dry-run"
+        }
+      },
+      "mcp": {
+        "tool": "delete_qa_test_point",
+        "args": {
+          "product_id": "product_id",
+          "test_point_id": "test_point_id"
+        }
+      },
+      "route_only": [
+        "dry_run"
+      ],
+      "example": {
+        "product_id": "<product_id>",
+        "test_point_id": "<test_point_id>"
+      }
+    },
     "qa.testpoints.list": {
-      "summary": "List a product's QA test points, optionally narrowed by requirement, module-tree node, approval status, priority, assignee or keyword. Paginated. MCP only: this is the product-level list; the CLI's per-requirement test point list returns a different shape and is not a capability.",
+      "summary": "List a product's QA test points, optionally narrowed by requirement, module-tree node, approval status, priority or keyword. Paginated. MCP only: this is the product-level list; the CLI's per-requirement test point list returns a different shape and is not a capability.",
       "write": false,
       "cli": null,
       "mcp": {
@@ -1442,7 +1502,6 @@
           "module_tree_node_id": "module_tree_node_id",
           "approval_status": "approval_status",
           "priority": "priority",
-          "assignee_user_id": "assignee_user_id",
           "search": "search",
           "page_num": "page_num",
           "page_size": "page_size"
@@ -1534,6 +1593,59 @@
       },
       "example": {
         "product_id": "<product_id>"
+      }
+    },
+    "qa_reports.attachments.add": {
+      "summary": "Upload local files (file, dir, md_file or html_file) and embed them, with an optional note, into a QA report's comment in a single update. CLI only (reads local files). dry_run lists the files and missing references without uploading or updating. mode is append (default) or replace; block_id picks the report block to replace; base_dir, allow_outside_base and allow_outside_cwd control which local files may be referenced. On MCP use qa_reports.attachment_upload_url, PUT the bytes yourself, then send the comment HTML through qa_reports.update.",
+      "write": true,
+      "cli": {
+        "command": "qa-reports attachments add",
+        "args": {
+          "product_id": "<product_id>",
+          "version_id": "<version_id>",
+          "qa_report_id": "<qa_report_id>",
+          "file": "--file <path>",
+          "dir": "--dir <path>",
+          "md_file": "--md-file <path>",
+          "html_file": "--html-file <path>",
+          "note": "--note <markdown>",
+          "dry_run": "--dry-run",
+          "mode": "--mode <mode>",
+          "block_id": "--block-id <id>",
+          "base_dir": "--base-dir <dir>",
+          "allow_outside_base": "--allow-outside-base",
+          "allow_outside_cwd": "--allow-outside-cwd"
+        }
+      },
+      "example": {
+        "product_id": "<product_id>",
+        "version_id": "<version_id>",
+        "qa_report_id": "<qa_report_id>",
+        "dir": "./qa-results",
+        "dry_run": true
+      }
+    },
+    "qa_reports.attachment_upload_url": {
+      "summary": "Get a presigned PUT URL for one file to embed in a QA report's comment (body: filename, content_length). PUT the bytes to upload_url with no auth header, reference the returned url in the comment HTML, then save it with qa_reports.update (comment replaces the previous one). MCP only; on the CLI use qa_reports.attachments.add.",
+      "write": true,
+      "cli": null,
+      "mcp": {
+        "tool": "create_qa_report_attachment_upload_url",
+        "args": {
+          "product_id": "product_id",
+          "version_id": "version_id",
+          "qa_report_id": "qa_report_id",
+          "body": "body (object)"
+        }
+      },
+      "example": {
+        "product_id": "<product_id>",
+        "version_id": "<version_id>",
+        "qa_report_id": "<qa_report_id>",
+        "body": {
+          "filename": "results.png",
+          "content_length": 12345
+        }
       }
     },
     "qa_reports.create": {

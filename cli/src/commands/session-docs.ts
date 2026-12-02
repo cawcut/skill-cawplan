@@ -6,6 +6,7 @@ import {extractList} from "../lib/ai-session/helpers.js";
 import {
     collectDocCandidates,
     gitNewnessOnDisk,
+    mtimeOnDisk,
     planDocs,
     selectDocCandidates,
     statFileOnDisk,
@@ -64,19 +65,21 @@ export function registerSessionDocsCommands(session: Command): void {
 
     docs.command("plan")
         .description(
-            "Read-only. Lists the NEW markdown documents each session in an ai-daily report wrote (new per git, " +
-            "else per the report; code files are ignored), newest and largest first, and, from the " +
+            "Read-only. Lists the markdown documents each session in an ai-daily report wrote or edited (new " +
+            "ones first; code files are ignored), newest and largest first, and, from the " +
             "session's linked tickets, the product, module and dataset each would be uploaded to. Prints " +
             "JSON; a ready item carries the exact `knowledge documents upload` command. Nothing is uploaded.",
         )
         .requiredOption("--file <path>", "ai-daily-<date>.json produced by `session collect`")
-        .option("--include-edited", "Also list markdown files the session edited, not only the ones it wrote")
-        .action(async (opts: {file: string; includeEdited?: boolean}) => {
+        .option("--only-new", "List only markdown files the session wrote, not the ones it edited")
+        .option("--include-edited", "Kept for compatibility: edited files are listed by default")
+        .action(async (opts: {file: string; onlyNew?: boolean}) => {
             try {
                 const report = readDailyReport(opts.file);
                 const candidates = selectDocCandidates(collectDocCandidates(report), {
-                    includeEdited: Boolean(opts.includeEdited),
+                    includeEdited: !opts.onlyNew,
                     gitNewness: gitNewnessOnDisk,
+                    mtimeMs: mtimeOnDisk,
                 });
                 const items = await planDocs(candidates, report.sessions, liveDocsPlanDeps());
                 console.log(JSON.stringify({

@@ -4,6 +4,7 @@ import { isInsideBase, outsideScopeMessage, sensitivePathReason, uploadPathRefus
 import { ApiError, cawplanRequest } from "./http.js";
 import {
   uploadTicketAttachmentFiles,
+  versionTargetPath,
   type FailedAttachment,
   type ResolvedVersionTicket,
   type UploadOptions,
@@ -110,14 +111,16 @@ interface TicketSnapshot {
 async function readTicketField(ticket: ResolvedVersionTicket, field: ReportField): Promise<TicketSnapshot> {
   const payload = (await cawplanRequest({
     method: "GET",
-    path: `/api/v1/public/openapi/product/${ticket.productId}/versions/${ticket.versionId}/tickets/${ticket.ticketId}`,
-    query: { fields: "labels" },
+    path: versionTargetPath(ticket),
+    ...(ticket.qaReport ? {} : { query: { fields: "labels" } }),
   })) as { code?: string; msg?: string; data?: Record<string, unknown> };
   if (payload?.code && payload.code !== "SUCCESS") {
     throw new Error(`read ticket failed: ${payload.msg || payload.code}`);
   }
   const data = payload?.data ?? {};
-  const value = data[field];
+  // A QA report returns its comment as an object ({content, comment_by, comment_at}).
+  const raw = data[field];
+  const value = ticket.qaReport && raw && typeof raw === "object" ? (raw as { content?: unknown }).content : raw;
   return {
     version: typeof data.version === "number" ? data.version : undefined,
     display_id: typeof data.display_id === "string" ? data.display_id : undefined,
@@ -222,7 +225,7 @@ export async function addTicketAttachments(
     try {
       const result = (await cawplanRequest({
         method: "PUT",
-        path: `/api/v1/public/openapi/product/${ticket.productId}/versions/${ticket.versionId}/tickets/${ticket.ticketId}`,
+        path: versionTargetPath(ticket),
         body,
       })) as { code?: string; msg?: string; data?: { version?: number } };
       if (result?.code && result.code !== "SUCCESS") {

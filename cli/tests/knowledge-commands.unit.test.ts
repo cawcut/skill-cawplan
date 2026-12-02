@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Command } from "commander";
 import { registerKnowledgeCommand } from "../src/commands/knowledge.js";
 import * as http from "../src/lib/http.js";
+import { ApiError } from "../src/lib/http.js";
 
 const DATASET = "ds-1";
 const DOCUMENT = "doc-1";
@@ -294,5 +295,47 @@ describe("knowledge commands (document modules)", () => {
     expect(request).toHaveBeenCalledWith(
       expect.objectContaining({ method: "GET", path: `/api/v1/public/openapi/product/${PRODUCT}/module-tree` }),
     );
+  });
+
+  test("documents get --id resolves a short link, then reads the document it names", async () => {
+    request.mockImplementation(async (req: {path: string; query?: Record<string, string>}) => {
+      if (req.path === "/api/v1/public/openapi/knowledge/documents/resolve") {
+        expect(req.query).toEqual({identifier: "https://app.cawplan.com/browse/knowledge/KBD-03798"});
+        return {code: "SUCCESS", data: {dataset_id: DATASET, document_id: DOCUMENT, display_id: "KBD-03798", name: "Doc"}};
+      }
+      expect(req.path).toBe(`/api/v1/public/openapi/knowledge/datasets/${DATASET}/documents/${DOCUMENT}/content`);
+      return {code: "SUCCESS", data: {name: "Doc", content: "# Title\nbody\n", status: "completed"}};
+    });
+    await run(["documents", "get", "--id", "https://app.cawplan.com/browse/knowledge/KBD-03798", "--refresh", "--no-interactive"]);
+    const output = vi.mocked(console.log).mock.calls.at(-1)![0] as string;
+    expect(JSON.parse(output).data.content).toContain("# Title");
+    expect(process.exitCode).toBeUndefined();
+  });
+
+  test("documents get --id reports a document that cannot be resolved and exits non-zero", async () => {
+    request.mockResolvedValue({code: "NOT_FOUND", message: "Document not found"});
+    await run(["documents", "get", "--id", "KBD-99999", "--no-interactive"]);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(process.exitCode).toBe(1);
+    expect(errorSpy).toHaveBeenCalled();
+  });
+
+  test("documents get needs --id or both --dataset and --document", async () => {
+    await run(["documents", "get", "--dataset", DATASET, "--no-interactive"]);
+    expect(request).not.toHaveBeenCalled();
+    expect(process.exitCode).toBe(1);
+    process.exitCode = undefined;
+    await run(["documents", "get", "--id", "KBD-1", "--dataset", DATASET, "--no-interactive"]);
+    expect(request).not.toHaveBeenCalled();
+    expect(process.exitCode).toBe(1);
+  });
+
+  test("documents get --id says so when the caller cannot view the document's knowledge base", async () => {
+    request.mockRejectedValue(new ApiError("API error 403: forbidden", 403, {code: "FORBIDDEN"}));
+    await run(["documents", "get", "--id", "KBD-03798", "--no-interactive"]);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(process.exitCode).toBe(1);
+    const printed = errorSpy.mock.calls.map((c: unknown[]) => String(c[0])).join("\n");
+    expect(printed).toContain("view access");
   });
 });

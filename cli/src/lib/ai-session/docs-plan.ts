@@ -170,23 +170,44 @@ export function collectDocCandidates(report: DailyApiJson, opts: {includeEdited?
 export type GitNewness = "new" | "existing" | "unknown";
 
 /**
- * Keeps the new technical documents, newest-written first. A file git calls new is kept (even if
- * the session rewrote it); one git calls existing is an edit and is dropped unless includeEdited;
- * when git cannot tell, the report's hint decides.
+ * Keeps the technical documents a session wrote or edited. Only a file modified at or after the
+ * session started is kept (when its modification time is known), so a file the session touched
+ * long ago and nobody changed since is not offered. A file git calls new is kept (even if the
+ * session rewrote it); one git calls existing is an edit, kept after the new ones unless
+ * includeEdited is false; when git cannot tell, the report's hint decides. Within a group the most
+ * recently modified file comes first.
  */
 export function selectDocCandidates(
     candidates: DocCandidate[],
-    opts: {includeEdited?: boolean; gitNewness?: (absPath: string, sinceIso?: string) => GitNewness} = {},
+    opts: {
+        includeEdited?: boolean;
+        gitNewness?: (absPath: string, sinceIso?: string) => GitNewness;
+        /** Modification time of a file in ms since the epoch, when it can be read. */
+        mtimeMs?: (absPath: string) => number | undefined;
+    } = {},
 ): DocCandidate[] {
-    const kept: DocCandidate[] = [];
+    const kept: Array<DocCandidate & {mtime: number}> = [];
     for (const c of candidates) {
+        const mtime = opts.mtimeMs?.(c.abs_path);
+        const since = c.session_start ? Date.parse(c.session_start) : NaN;
+        if (mtime !== undefined && !Number.isNaN(since) && mtime < since) continue;
         const verdict = opts.gitNewness?.(c.abs_path, c.session_start) ?? "unknown";
         const created = verdict === "new" ? true : verdict === "existing" ? false : c.created;
-        if (!created && !opts.includeEdited) continue;
-        kept.push({...c, created});
+        if (!created && opts.includeEdited === false) continue;
+        kept.push({...c, created, mtime: mtime ?? 0});
     }
-    // New documents first, then the bigger ones: a long write-up matters more than a stub.
-    return kept.sort((a, b) => Number(b.created) - Number(a.created) || b.added - a.added || a.path.localeCompare(b.path));
+    return kept
+        .sort((a, b) => Number(b.created) - Number(a.created) || b.mtime - a.mtime || b.added - a.added || a.path.localeCompare(b.path))
+        .map(({mtime: _mtime, ...c}) => c);
+}
+
+/** Modification time of a file in ms since the epoch, undefined when it cannot be read. */
+export function mtimeOnDisk(absPath: string): number | undefined {
+    try {
+        return statSync(absPath).mtimeMs;
+    } catch {
+        return undefined;
+    }
 }
 
 export function uploadCommand(datasetId: string, moduleId: string, absPath: string): string {
@@ -334,7 +355,7 @@ export function gitNewnessOnDisk(absPath: string, sinceIso?: string): GitNewness
             return undefined;
         }
     };
-    if (git(["rev-parse", "--is-inside-work-tree"]) !== "true") return "unknown";
+    if (git(["rev-parse", "--is-inside-work-tree"]) !== "true") return createdAfterOnDisk(absPath, sinceIso);
     if (git(["ls-files", "--error-unmatch", "--", absPath]) === undefined) return "new";
     const added = git(["log", "--diff-filter=A", "--format=%aI", "--", absPath]);
     if (!added) return "unknown";
@@ -343,4 +364,22 @@ export function gitNewnessOnDisk(absPath: string, sinceIso?: string): GitNewness
     const when = first ? Date.parse(first) : NaN;
     if (Number.isNaN(since) || Number.isNaN(when)) return "unknown";
     return when >= since ? "new" : "existing";
+}
+
+/**
+ * Outside a git work tree there is no history to ask, so the file's own creation time decides: a
+ * file created at or after the session started was produced by the session, even if the session
+ * then edited it (a write followed by an edit counts deleted lines and would look like an edit).
+ * "unknown" when the time is missing or earlier: an older file is not called existing here, the
+ * collector's hint decides, as before.
+ */
+export function createdAfterOnDisk(absPath: string, sinceIso?: string): GitNewness {
+    const since = sinceIso ? Date.parse(sinceIso) : NaN;
+    if (Number.isNaN(since)) return "unknown";
+    try {
+        const born = statSync(absPath).birthtimeMs;
+        return born > 0 && born >= since ? "new" : "unknown";
+    } catch {
+        return "unknown";
+    }
 }

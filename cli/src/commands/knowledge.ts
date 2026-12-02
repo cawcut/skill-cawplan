@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { select } from "@inquirer/prompts";
-import { cawplanRequest } from "../lib/http.js";
+import { ApiError, cawplanRequest } from "../lib/http.js";
 import { CREATE_MODULE_DESCRIPTION, createProductModule } from "./product-modules.js";
 import { readUploadFile, uploadPathRefusal, uploadScope, type UploadScope } from "../lib/attachment-path-policy.js";
 import { listCawplanProducts } from "../lib/product-catalog.js";
@@ -608,8 +608,13 @@ export function registerKnowledgeCommand(program: Command): void {
   documents
     .command("get")
     .description("Get the full raw content of a document (read from the original source file, not search-index segments)")
-    .requiredOption("--dataset <id>", "Dataset id (see: cawplan knowledge datasets list)")
-    .requiredOption("--document <id>", "Document id (see: cawplan knowledge documents list)")
+    .option("--dataset <id>", "Dataset id (see: cawplan knowledge datasets list)")
+    .option("--document <id>", "Document id (see: cawplan knowledge documents list)")
+    .option(
+      "--id <short-id-or-link>",
+      "The document's short id (KBD-03798) or a link containing it (https://app.cawplan.com/browse/knowledge/KBD-03798), " +
+        "instead of --dataset and --document",
+    )
     .option(
       "--output <path>",
       "Also write the full document content to this file",
@@ -664,6 +669,45 @@ export function registerKnowledgeCommand(program: Command): void {
           ),
         );
         process.exitCode = 1;
+        return;
+      }
+      const fail = (msg: string, result?: unknown): void => {
+        console.error(stringifyKnowledgeOutput(result ?? { code: "ERROR", data: null, msg }, null, 2));
+        process.exitCode = 1;
+      };
+      if (opts.id) {
+        if (opts.dataset || opts.document) {
+          fail("--id cannot be combined with --dataset or --document");
+          return;
+        }
+        let resolved: unknown;
+        try {
+          resolved = await cawplanRequest({
+            method: "GET",
+            path: "/api/v1/public/openapi/knowledge/documents/resolve",
+            query: { identifier: String(opts.id) },
+          });
+        } catch (e) {
+          if (e instanceof ApiError && e.status === 403) {
+            const msg = "You do not have view access to the knowledge base this document belongs to";
+            fail(msg, { code: "ERROR", data: e.body ?? null, msg });
+            return;
+          }
+          if (e instanceof ApiError && e.status === 404) {
+            fail("Document not found", { code: "ERROR", data: e.body ?? null, msg: "Document not found" });
+            return;
+          }
+          throw e;
+        }
+        const ids = (resolved as { code?: string; data?: { dataset_id?: string; document_id?: string } })?.data;
+        if ((resolved as { code?: string })?.code !== "SUCCESS" || !ids?.dataset_id || !ids?.document_id) {
+          fail("could not resolve the document", resolved);
+          return;
+        }
+        opts.dataset = ids.dataset_id;
+        opts.document = ids.document_id;
+      } else if (!opts.dataset || !opts.document) {
+        fail("pass --id <short id or link>, or both --dataset and --document");
         return;
       }
       const isRealTerminal = Boolean(process.stdin.isTTY && process.stdout.isTTY);

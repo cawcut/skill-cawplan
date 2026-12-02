@@ -6,6 +6,7 @@ import {
   runTestrailDefectCreateTicket,
   runTestrailDefectDraft,
   runTestrailDefectLinkTicket,
+  runTestrailExecutionAddResults,
   runTestrailExecutionFailures,
   runTestrailExecutionSummary,
   runTestrailImportExecute,
@@ -890,5 +891,31 @@ describe("TestRail jobs get", () => {
     await runTestrailJobGet(PRODUCT, JOB, h.deps);
     expect(h.calls[0].path).toContain(`/jobs/${JOB}`);
     expect(h.envelope.outcome).toBe("SUCCESS");
+  });
+});
+
+describe("TestRail execution add-results", () => {
+  const body = {
+    request_id: "5ada6bc5-b9e7-45b5-83af-6806f08e53d0",
+    run_id: 32,
+    results: [{ test_id: 90, status: "PASS with issue", comment: "See defect", defects: "CWP-9" }],
+  };
+
+  test("posts a batch to the version-scoped write endpoint", async () => {
+    const h = harness([ok([{ result_id: 13, test_id: 90, status_id: 9 }])]);
+    await runTestrailExecutionAddResults(PRODUCT, VERSION, { body: JSON.stringify(body) }, h.deps);
+    expect(h.calls).toEqual([{
+      method: "POST",
+      path: `/api/v1/public/openapi/product/${PRODUCT}/versions/${VERSION}/qa/testrail/execution/results`,
+      body,
+    }]);
+    expect(h.envelope.outcome).toBe("SUCCESS");
+  });
+
+  test("dry run does not write", async () => {
+    const h = harness([]);
+    await runTestrailExecutionAddResults(PRODUCT, VERSION, { body: JSON.stringify(body), dryRun: true }, h.deps);
+    expect(h.calls).toHaveLength(0);
+    expect(h.envelope.post_body).toEqual(body);
   });
 });

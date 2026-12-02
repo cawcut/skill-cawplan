@@ -1,5 +1,5 @@
 ---
-version: 0.2.15
+version: 0.2.16
 min_cli_version: 0.0.69
 name: cawplan-qa-commit
 description: |
