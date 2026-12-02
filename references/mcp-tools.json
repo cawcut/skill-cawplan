@@ -75,10 +75,13 @@
     "create_qa_requirement",
     "update_qa_requirement",
     "batch_create_test_points",
+    "update_qa_test_point",
+    "delete_qa_test_point",
     "compute_qa_risk_assessment",
     "save_qa_risk_assessment",
     "create_qa_report",
     "update_qa_report",
+    "create_qa_report_attachment_upload_url",
     "ingest_key_metrics",
     "update_knowledge_document"
   ]

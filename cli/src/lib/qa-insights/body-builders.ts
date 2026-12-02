@@ -143,6 +143,29 @@ export function validateRequirementPatchBody(input: unknown): Record<string, unk
   return body;
 }
 
+const TESTPOINT_PATCH_KEYS = ["title", "tags", "group", "priority", "category_code"] as const;
+
+/** Validate the PATCH body for `testpoints update`: only fields the user may change, at least one. */
+export function buildTestPointPatchBody(input: unknown): Record<string, unknown> {
+  const body = assertPlainObject(input, "testpoint update body");
+  const extra = Object.keys(body).filter((key) => !(TESTPOINT_PATCH_KEYS as readonly string[]).includes(key));
+  if (extra.length > 0) {
+    throw new BodyValidationError(
+      `testpoint update body must contain only ${TESTPOINT_PATCH_KEYS.join(", ")} — remove ${extra.join(", ")}`,
+    );
+  }
+  if (Object.keys(body).length === 0) {
+    throw new BodyValidationError("testpoint update body is empty — nothing to change");
+  }
+  if ("title" in body && (typeof body.title !== "string" || !body.title.trim())) {
+    throw new BodyValidationError("testpoint update title must be a non-empty string");
+  }
+  if ("tags" in body && (!Array.isArray(body.tags) || body.tags.some((t) => typeof t !== "string"))) {
+    throw new BodyValidationError("testpoint update tags must be an array of strings");
+  }
+  return body;
+}
+
 /**
  * Build the batch body for `testpoints archive`.
  *

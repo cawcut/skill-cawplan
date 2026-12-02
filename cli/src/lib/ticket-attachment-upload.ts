@@ -27,6 +27,17 @@ export interface ResolvedVersionTicket {
   productId: string;
   versionId: string;
   ticketId: string;
+  /**
+   * Set when the target is a QA report instead of a ticket (`ticketId` then
+   * holds the report id): uploads and the comment read/write use the QA report
+   * endpoints.
+   */
+  qaReport?: boolean;
+}
+
+/** `/api/v1/public/openapi/product/<p>/versions/<v>/(tickets|qa_report)/<id>` */
+export function versionTargetPath(t: ResolvedVersionTicket): string {
+  return `/api/v1/public/openapi/product/${t.productId}/versions/${t.versionId}/${t.qaReport ? "qa_report" : "tickets"}/${t.ticketId}`;
 }
 
 export interface UploadedAttachment {
@@ -154,7 +165,7 @@ export async function requestTicketAttachmentUploadUrl(
   if (file.expiresIn !== undefined) body.expires_in = file.expiresIn;
   const payload = (await cawplanRequest({
     method: "POST",
-    path: `/api/v1/public/openapi/product/${ticket.productId}/versions/${ticket.versionId}/tickets/${ticket.ticketId}/attachments/upload-url`,
+    path: `${versionTargetPath(ticket)}/attachments/upload-url`,
     body,
   })) as { code?: string; msg?: string; data?: TicketAttachmentUploadUrl };
   if (payload?.code && payload.code !== "SUCCESS") {

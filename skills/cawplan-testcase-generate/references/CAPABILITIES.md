@@ -4,7 +4,7 @@
 
 Skills name **capabilities** (for example `tickets.search`), not a transport. Resolve each capability to the `cawplan` CLI or to the CawPlan MCP server with these rules.
 
-This copy lists only the capabilities that `cawplan-testcase-generate` names (5 of 102). Every capability a CawPlan skill can use is in the repository's root `references/CAPABILITIES.md`.
+This copy lists only the capabilities that `cawplan-testcase-generate` names (5 of 106). Every capability a CawPlan skill can use is in the repository's root `references/CAPABILITIES.md`.
 
 ## Choose a route (required, before the first capability call)
 
@@ -31,7 +31,7 @@ If the chosen route has no implementation for a capability (`-` below), use the 
 | `qa.requirements.get` | read | `cawplan qa-insights requirements get` | `get_qa_requirement` | Get one QA requirement by its ID. CLI route: the result is wrapped as {outcome, command, meta, data}; read the payload from `data` (outcome is SUCCESS or FAILURE). |
 | `qa.requirements.resolve` | read | `cawplan qa-insights requirements resolve` | `resolve_qa_requirement` | Get a QA requirement by its display ID (for example REQ-00115) without knowing the product. The CLI also accepts a Browse URL; on MCP pass the display ID (take it from the URL first). CLI route: the result is wrapped as {outcome, command, meta, data}; read the payload from `data` (outcome is SUCCESS or FAILURE). |
 | `qa.requirements.testpoints.list` | read | `cawplan qa-insights testpoints list` | `list_requirement_test_points` | List the test points of one QA requirement. CLI route: the result is wrapped as {outcome, command, meta, data}; read the payload from `data` (outcome is SUCCESS or FAILURE). |
-| `qa.testpoints.list` | read | - | `list_qa_test_points` | List a product's QA test points, optionally narrowed by requirement, module-tree node, approval status, priority, assignee or keyword. Paginated. MCP only: this is the product-level list; the CLI's per-requirement test point list returns a different shape and is not a capability. |
+| `qa.testpoints.list` | read | - | `list_qa_test_points` | List a product's QA test points, optionally narrowed by requirement, module-tree node, approval status, priority or keyword. Paginated. MCP only: this is the product-level list; the CLI's per-requirement test point list returns a different shape and is not a capability. |
 
 ## Arguments
 
@@ -94,7 +94,6 @@ Example:
 | Argument | CLI | MCP |
 |---|---|---|
 | `approval_status` | - | `approval_status` |
-| `assignee_user_id` | - | `assignee_user_id` |
 | `module_tree_node_id` | - | `module_tree_node_id` |
 | `page_num` | - | `page_num` |
 | `page_size` | - | `page_size` |

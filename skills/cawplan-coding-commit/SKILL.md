@@ -1,5 +1,5 @@
 ---
-version: 0.2.15
+version: 0.2.16
 min_cli_version: 0.0.70
 name: cawplan-coding-commit
 description: |
@@ -192,7 +192,7 @@ Sessions often leave markdown documents behind: technical notes, test cases, inv
    ```bash
    cawplan session docs plan --file "$report_file"
    ```
-   It lists the new technical documents each session wrote, newest and largest first. Only markdown files are considered, never code files; a file is new when git says so (untracked, or first committed after the session started), else when the session only added lines to it. Files it only edited, `CLAUDE.md`, `AGENTS.md`, `README.md` and tool directories are left out (add `--include-edited` only if the user asks). Per file there is a `status`:
+   It lists the technical documents each session wrote or edited, newest and largest first. Only markdown files are considered, never code files; a file is new when git says so (untracked, or first committed after the session started); outside a git work tree it is new when the file was created after the session started, wherever it lives; failing both, when the session only added lines to it. A file must have been modified at or after the session started (by its modification time); within a group the most recently modified comes first. Markdown files the session only edited are listed too, after the new ones (`created: false` in the item), so say which are new and which are edits; add `--only-new` only if the user wants new documents alone. `CLAUDE.md`, `AGENTS.md`, `README.md` and tool directories are left out. Per file there is a `status`:
    - `ready`: ticket, module and dataset are known; the item carries the exact `upload_command`.
    - `ticket_no_module`: the session's tickets have no module. Tell the user, and suggest adding one with the `hint` command (`cawplan tickets update ... --module`). Offer to retry the plan after they do; never pick a module yourself.
    - `choose_dataset` / `choose_ticket`: several candidates; show `dataset_options` or the tickets and let the user pick. A dataset can only take a module of its owner product, so prefer a dataset that already holds documents under the module.

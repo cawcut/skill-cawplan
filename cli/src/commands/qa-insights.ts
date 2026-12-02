@@ -9,6 +9,7 @@ import {
   applyAiGeneratedToRequirementPatch,
   buildRequirementCreateBody,
   buildTestPointBatchBody,
+  buildTestPointPatchBody,
   buildTestrailImportExecuteBody,
   buildTestrailImportPreviewBody,
   buildTestrailDefectCreateTicketBody,
@@ -231,7 +232,7 @@ interface WriteCallResult {
  */
 async function performWrite(options: {
   request: RequestFn;
-  method: "POST" | "PATCH";
+  method: "POST" | "PATCH" | "DELETE";
   path: string;
   body: Record<string, unknown>;
   command: string;
@@ -245,7 +246,7 @@ async function performWrite(options: {
 
   let payload: unknown;
   try {
-    payload = await request({ method, path, body });
+    payload = await request(method === "DELETE" ? { method, path } : { method, path, body });
   } catch (err) {
     const mapped = mapCawplanRequestError(err, { isWrite: true });
     return {
@@ -738,6 +739,65 @@ export async function runRequirementsReconcile(
           : undefined,
     }),
   );
+}
+
+// ---------------------------------------------------------------------------
+// testpoints update / delete — single test point
+// ---------------------------------------------------------------------------
+
+export async function runTestPointsUpdate(
+  productId: string,
+  testPointId: string,
+  opts: { bodyFile?: string; body?: string; dryRun?: boolean },
+  deps?: CommandDeps,
+) {
+  const command = "testpoints update";
+  const meta: QAInsightsMeta = { product_id: productId, test_point_id: testPointId, dry_run: opts.dryRun === true };
+  const emit = emitter(deps);
+
+  let patchBody: Record<string, unknown>;
+  try {
+    patchBody = buildTestPointPatchBody(await readJsonInput(opts.bodyFile, opts.body, command));
+  } catch (err) {
+    return emit(validationEnvelope(command, meta, err));
+  }
+  if (opts.dryRun) {
+    return emit(buildEnvelope({ outcome: "SUCCESS", command, meta, patch_body: patchBody }));
+  }
+  const { envelope } = await performWrite({
+    request: requester(deps),
+    method: "PATCH",
+    path: `${API_BASE}/${productId}/qa/testpoints/${testPointId}`,
+    body: patchBody,
+    command,
+    meta,
+    bodyKey: "patch_body",
+  });
+  return emit(envelope);
+}
+
+export async function runTestPointsDelete(
+  productId: string,
+  testPointId: string,
+  opts: { dryRun?: boolean },
+  deps?: CommandDeps,
+) {
+  const command = "testpoints delete";
+  const meta: QAInsightsMeta = { product_id: productId, test_point_id: testPointId, dry_run: opts.dryRun === true };
+  const emit = emitter(deps);
+  if (opts.dryRun) {
+    return emit(buildEnvelope({ outcome: "SUCCESS", command, meta }));
+  }
+  const { envelope } = await performWrite({
+    request: requester(deps),
+    method: "DELETE",
+    path: `${API_BASE}/${productId}/qa/testpoints/${testPointId}`,
+    body: {},
+    command,
+    meta,
+    bodyKey: "patch_body",
+  });
+  return emit(envelope);
 }
 
 // ---------------------------------------------------------------------------
@@ -1960,6 +2020,46 @@ export async function runTestrailExecutionFailures(
   );
 }
 
+export async function runTestrailExecutionAddResults(
+  productId: string,
+  versionId: string,
+  opts: { bodyFile?: string; body?: string; dryRun?: boolean },
+  deps?: CommandDeps,
+): Promise<void> {
+  const command = "qa-insights testrail execution add-results";
+  const meta: QAInsightsMeta = { product_id: productId, version_id: versionId, dry_run: opts.dryRun === true };
+  const emit = emitter(deps);
+  let body: Record<string, unknown>;
+  try {
+    const input = await readJsonInput(opts.bodyFile, opts.body, command);
+    if (input === null || typeof input !== "object" || Array.isArray(input)) {
+      throw new Error("The request body must be a JSON object.");
+    }
+    body = input as Record<string, unknown>;
+    if (typeof body.request_id !== "string" || !Number.isSafeInteger(body.run_id) ||
+        Number(body.run_id) <= 0 || !Array.isArray(body.results) ||
+        body.results.length === 0 || body.results.length > 250) {
+      throw new Error("Provide request_id, a positive run_id and 1–250 results.");
+    }
+    meta.run_id = Number(body.run_id);
+  } catch (err) {
+    return emit(validationEnvelope(command, meta, err));
+  }
+  if (opts.dryRun) {
+    return emit(buildEnvelope({ outcome: "SUCCESS", command, meta, post_body: body }));
+  }
+  const { envelope } = await performWrite({
+    request: requester(deps),
+    method: "POST",
+    path: versionTestrailApiPath(productId, versionId, "/execution/results"),
+    body,
+    command,
+    meta,
+    bodyKey: "post_body",
+  });
+  return emit(envelope);
+}
+
 export interface TestrailResolveUrlOptions {
   url?: string;
 }
@@ -2595,6 +2695,24 @@ export function registerQAInsightsCommand(program: Command): void {
     );
 
   testpoints
+    .command("update <product_id> <test_point_id>")
+    .description("Update one test point (title, tags, group, priority, category_code)")
+    .option("--body-file <path>", "JSON file with the fields to change")
+    .option("--body <json>", "Inline JSON with the fields to change")
+    .option("--dry-run", "Print the patch body without sending the request")
+    .action((productId: string, testPointId: string, opts) =>
+      runTestPointsUpdate(productId, testPointId, opts),
+    );
+
+  testpoints
+    .command("delete <product_id> <test_point_id>")
+    .description("Delete one test point")
+    .option("--dry-run", "Print the target without sending the request")
+    .action((productId: string, testPointId: string, opts) =>
+      runTestPointsDelete(productId, testPointId, opts),
+    );
+
+  testpoints
     .command("reconcile <product_id> <requirement_id>")
     .description("Read-only: compare test point counts after an UNKNOWN batch")
     .requiredOption("--count-before <n>", "Row count captured BEFORE the batch")
@@ -2854,6 +2972,16 @@ export function registerQAInsightsCommand(program: Command): void {
     .option("--offset <n>", "Page offset (default 0)", (v: string) => Number(v))
     .action((productId: string, versionId: string, opts) =>
       runTestrailExecutionFailures(productId, versionId, opts),
+    );
+
+  testrailExecution
+    .command("add-results <product_id> <version_id>")
+    .description("Append a batch of execution results to a mapped TestRail run")
+    .option("--body-file <path>", "JSON request containing request_id, run_id and results")
+    .option("--body <json>", "Inline JSON request")
+    .option("--dry-run", "Print request body without calling API")
+    .action((productId: string, versionId: string, opts) =>
+      runTestrailExecutionAddResults(productId, versionId, opts),
     );
 
   testrail

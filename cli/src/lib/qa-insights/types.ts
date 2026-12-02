@@ -178,6 +178,7 @@ export interface QAInsightsMeta {
   product_id?: string;
   display_id?: string;
   requirement_id?: string;
+  test_point_id?: string;
   module_tree_node_id?: string;
   version_id?: string;
   ticket_id?: string;
