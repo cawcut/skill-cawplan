@@ -27,9 +27,9 @@
 ### Get User Todos
 - Endpoint: `GET /api/v1/public/openapi/todos/users/{user_id}`
 - Path params: `user_id` (user `unique_id`)
-- Query params: `ticket_status` (CSV), `issue_status` (CSV)
+- Query params: `ticket_status` (exact status keys, CSV), `ticket_status_categories` (product-line status categories, CSV, e.g. `UNSTARTED`), `issue_status` (CSV). The ticket filters are combined with AND when both are supplied. Category filters include custom statuses in the selected categories.
 - Response: `tickets` (grouped by product_line → product → version), `critical_issues` (grouped by product_line → product), `summary`
-- Caveat: without `ticket_status` the server applies a default status filter (observed: `NOT_STARTED`, `IN_PROGRESS`, `REOPEN`, `READY_FOR_QA`, `QA_TESTING`, `MONITORING`) and omits other statuses such as `STAGING`, `BACKLOG`, `BLOCKED`, `QA_FAILED`; status keys are custom per product line. It also never returns tickets that are not scheduled into a version (there is no backlog group). For a complete list use `GET /tickets/search` with `assignees` and `excluded_status_categories`.
+- With both ticket filters omitted, the server returns open version tickets using the product-line status definitions. Unscheduled backlog tickets are excluded. For a complete list use `/tickets/search` with `assignees` and `excluded_status_categories`.
 
 ## 2) Product APIs
 ### List Products

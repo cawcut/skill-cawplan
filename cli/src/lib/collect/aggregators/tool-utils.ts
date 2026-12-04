@@ -156,6 +156,68 @@ export function parseCodexCustomToolPatch(input: unknown): FileDelta[] {
     }
 }
 
+/**
+ * Files written by a shell command through a heredoc: `cat > path <<'EOF'`, `cat >> path <<EOF`,
+ * `cat <<EOF > path` and `tee [-a] path <<EOF`. Codex Desktop creates files this way through
+ * `exec_command`, which emits neither apply_patch nor patch_apply_end. Only literal paths count: a
+ * target with a variable, command substitution or glob is skipped rather than guessed. A relative
+ * path is resolved against workdir when given. Lines added are the heredoc body lines; the lines a
+ * rewrite replaced are unknown, so deleted stays 0.
+ */
+export function parseShellHeredocWrites(command: unknown, workdir?: string): FileDelta[] {
+    if (typeof command !== "string" || !command.includes("<<")) return [];
+    const byPath = new Map<string, FileDelta>();
+    const lines = command.split("\n");
+    const heredoc = /<<(-?)\s*(?:'([A-Za-z_][\w-]*)'|"([A-Za-z_][\w-]*)"|([A-Za-z_][\w-]*))/;
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i]!;
+        const m = line.match(heredoc);
+        if (!m || m.index == null) continue;
+        const delimiter = m[2] ?? m[3] ?? m[4] ?? "";
+        const stripTabs = m[1] === "-";
+        let end = i + 1;
+        while (end < lines.length) {
+            const candidate = stripTabs ? lines[end]!.replace(/^\t+/, "") : lines[end]!;
+            if (candidate === delimiter) break;
+            end++;
+        }
+        if (end >= lines.length) continue; // unterminated heredoc: the command did not parse
+        const target = shellWriteTarget(line, m.index);
+        if (target) {
+            const path = workdir && !isAbsolute(target) ? resolve(workdir, target) : target;
+            const body = end - (i + 1);
+            const existing = byPath.get(path);
+            if (existing) existing.added += body;
+            else byPath.set(path, { path, added: body, deleted: 0 });
+        }
+        i = end;
+    }
+    return [...byPath.values()];
+}
+
+const SHELL_PATH = `"([^"$\`\\\\]+)"|'([^']+)'|([^\\s"'$\`*?()<>|;&\\\\]+)(?=\\s|$|[;&|])`;
+
+function shellWriteTarget(line: string, heredocAt: number): string | null {
+    const unquote = (m: RegExpMatchArray | null): string | null => {
+        if (!m) return null;
+        const path = (m[1] ?? m[2] ?? m[3] ?? "").trim();
+        if (!path || path.startsWith("/dev/") || path === "-") return null;
+        return path;
+    };
+    const tee = line.match(new RegExp(`\\btee\\s+(?:-a\\s+)?(?:${SHELL_PATH})`));
+    if (tee) return unquote(tee);
+    if (!/\bcat\b/.test(line)) return null;
+    // `> path` or `>> path`, but not `2> path`, `>&2` or the heredoc itself
+    const redirect = new RegExp(`(?<![\\d&<])>>?(?!&)\\s*(?:${SHELL_PATH})`, "g");
+    let found: string | null = null;
+    for (const r of line.matchAll(redirect)) {
+        if (r.index != null && r.index >= heredocAt && line.slice(heredocAt, r.index).trim() === "") continue;
+        found = unquote(r);
+        break;
+    }
+    return found;
+}
+
 const PATH_KEYS = ["path", "file_path", "target_file", "target_notebook"] as const;
 
 export function extractPathFromInput(input: Record<string, unknown>): string | null {

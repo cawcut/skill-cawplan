@@ -2458,13 +2458,14 @@
       }
     },
     "todos.list": {
-      "summary": "List one user's assigned tickets (grouped product line > product > version) and critical issues. Not a complete ticket list: without ticket_status the server returns only some statuses (observed: NOT_STARTED, IN_PROGRESS, REOPEN, READY_FOR_QA, QA_TESTING, MONITORING) and omits e.g. STAGING, BACKLOG, BLOCKED, QA_FAILED, and it never returns tickets that are not scheduled into a version. For a complete open-ticket list use tickets.search with assignees and excluded_status_categories.",
+      "summary": "List one user's assigned version tickets and critical issues. Use ticket_status for exact status keys or ticket_status_categories for categories such as UNSTARTED, including custom statuses. Both filters are combined with AND. Omit both for open tickets. For a list that also includes unscheduled backlog tickets use tickets.search.",
       "write": false,
       "cli": {
         "command": "todos user",
         "args": {
           "user_id": "<user_id>",
           "ticket_status": "--ticket_status <csv>",
+          "ticket_status_categories": "--ticket_status_categories <csv>",
           "issue_status": "--issue_status <csv>"
         }
       },
@@ -2473,6 +2474,7 @@
         "args": {
           "user_id": "user_id",
           "ticket_status": "ticket_status (comma-separated)",
+          "ticket_status_categories": "ticket_status_categories (comma-separated)",
           "issue_status": "issue_status (comma-separated)"
         }
       },

@@ -1,5 +1,5 @@
 ---
-version: 0.2.16
+version: 0.2.17
 min_cli_version: 0.0.67
 name: cawplan-support-metrics
 description: |
