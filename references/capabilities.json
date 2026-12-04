@@ -2401,7 +2401,7 @@
       }
     },
     "tickets.update": {
-      "summary": "Update a version ticket's fields (status, progress_comment, priority, assignees, labels, parent, due date, title/body, BUGFIX root_cause and solution), or move it with target_version_id. ticket_id is the ticket unique ID. Pass the ticket's current version as expected_version to use the optimistic lock (0 or omitted skips the check). module_id: the CLI takes a module name, full path \"Parent / Child\" or id and resolves it; on MCP pass the module id (resolve a name with qa.module_tree.get first). On MCP, null or an empty string clears the module; omitting it keeps the module.",
+      "summary": "Update a version ticket's fields (status, progress_comment, priority, assignees, labels, parent (set it with parent_id; detach it with --clear-parent on the CLI or an empty parent_id on MCP), due date, title/body, BUGFIX root_cause and solution), or move it with target_version_id. ticket_id is the ticket unique ID. Pass the ticket's current version as expected_version to use the optimistic lock (0 or omitted skips the check). module_id: the CLI takes a module name, full path \"Parent / Child\" or id and resolves it; on MCP pass the module id (resolve a name with qa.module_tree.get first). On MCP, null or an empty string clears the module; omitting it keeps the module.",
       "write": true,
       "cli": {
         "command": "tickets update",
@@ -2417,7 +2417,7 @@
           "comment": "--comment <text>",
           "root_cause": "--root_cause <text>",
           "solution": "--solution <text>",
-          "parent_id": "--parent_id <id>",
+          "parent_id": "--parent_id <id> (or --clear-parent to detach)",
           "due_date": "--due_date <date>",
           "assignee_ids": "--assignees <csv>",
           "label_ids": "--label_ids <csv>",
@@ -2440,7 +2440,7 @@
           "comment": "body.comment",
           "root_cause": "body.root_cause",
           "solution": "body.solution",
-          "parent_id": "body.parent_id",
+          "parent_id": "body.parent_id (empty string detaches)",
           "due_date": "body.due_date",
           "assignee_ids": "body.assignee_ids (array of strings)",
           "label_ids": "body.label_ids (array of strings)",

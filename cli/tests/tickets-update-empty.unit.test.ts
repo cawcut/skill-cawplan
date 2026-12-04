@@ -132,6 +132,20 @@ describe("tickets update empty-value guard", () => {
     expect(request).not.toHaveBeenCalled();
   });
 
+  test("--clear-parent sends parent_id as an empty string to detach the ticket", async () => {
+    await run(["update", PRODUCT, VERSION, TICKET, "--clear-parent"]);
+    const put = request.mock.calls.find(([req]) => req.method === "PUT");
+    expect(put?.[0].body).toEqual({ parent_id: "" });
+  });
+
+  test("--parent_id together with --clear-parent exits before any request", async () => {
+    await expect(
+      run(["update", PRODUCT, VERSION, TICKET, "--parent_id", "01a1c357-062e-7e10-8086-861afad6bc99", "--clear-parent"]),
+    ).rejects.toThrow("process.exit(1)");
+    expect(request).not.toHaveBeenCalled();
+    expect(errorLog).toHaveBeenCalledWith(expect.stringContaining("--clear-parent"));
+  });
+
   test("--clear-remarks sends remarks as an empty string", async () => {
     await run(["update", PRODUCT, VERSION, TICKET, "--clear-remarks"]);
     const put = request.mock.calls.find(([req]) => req.method === "PUT");
