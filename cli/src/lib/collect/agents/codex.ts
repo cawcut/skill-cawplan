@@ -32,6 +32,7 @@ import {
   appendFileDelta,
   mergeFileDeltas,
   parseCodexCustomToolPatch,
+  parseShellHeredocWrites,
   type FileDelta,
 } from "../aggregators/tool-utils.js";
 
@@ -368,6 +369,40 @@ export function rolloutFilesForDate(fallbackSessionsDir: string, filterDate: str
 /**
  * Parse Codex rollout JSONL to count messages and find time bounds.
  */
+/** The shell command and working directory of a Codex exec_command / shell function call. */
+function codexShellCall(name: unknown, args: unknown): { command: string; workdir?: string } | null {
+  if (name !== "exec_command" && name !== "shell" && name !== "shell_command") return null;
+  let parsed: unknown = args;
+  if (typeof args === "string") {
+    try {
+      parsed = JSON.parse(args);
+    } catch {
+      return null;
+    }
+  }
+  if (!parsed || typeof parsed !== "object") return null;
+  const record = parsed as Record<string, unknown>;
+  const raw = record["cmd"] ?? record["command"];
+  const command = Array.isArray(raw) ? String(raw[raw.length - 1] ?? "") : raw;
+  if (typeof command !== "string" || !command) return null;
+  const workdir = record["workdir"];
+  return { command, workdir: typeof workdir === "string" && workdir ? workdir : undefined };
+}
+
+/** Whether a shell function_call_output reports exit code 0 (a command that did not finish counts as failed). */
+function codexShellSucceeded(output: unknown): boolean {
+  const text = typeof output === "string" ? output : output == null ? "" : JSON.stringify(output);
+  try {
+    const parsed = JSON.parse(text) as { metadata?: { exit_code?: unknown } };
+    const code = parsed?.metadata?.exit_code;
+    if (typeof code === "number") return code === 0;
+  } catch {
+    // plain text output
+  }
+  const m = text.match(/exited with code (-?\d+)/i);
+  return m ? Number(m[1]) === 0 : false;
+}
+
 function parseRollout(
   rolloutPath: string | null,
   fallbackSessionsDir: string,
@@ -439,6 +474,8 @@ function parseRollout(
   const allChangedFiles = new Set<string>();
   const humanInputFileDeltas: Array<Map<string, FileDelta>> = [];
   let currentHumanInputIndex: number | null = null;
+  // Files a shell command is about to write, applied once its output reports success.
+  const pendingShellWrites = new Map<string, { deltas: FileDelta[]; humanInputIndex: number | null }>();
   let activeModel: string | null = null;
   const seenTokenCounts = new Set<string>();
   let inImportedTurn = false;
@@ -566,6 +603,40 @@ function parseRollout(
 
       if (eventType === "response_item" && payloadType === "function_call") {
         result.toolCallCount++;
+        // Codex Desktop creates files through exec_command (`cat > f <<'EOF'`), which emits neither
+        // apply_patch nor patch_apply_end. Remember the files and count them once the command
+        // succeeds (see function_call_output below).
+        const shell = codexShellCall(payload?.["name"], payload?.["arguments"]);
+        const callId = payload?.["call_id"];
+        if (shell && typeof callId === "string") {
+          const deltas = parseShellHeredocWrites(shell.command, shell.workdir);
+          if (deltas.length > 0) pendingShellWrites.set(callId, { deltas, humanInputIndex: currentHumanInputIndex });
+        }
+      }
+      if (eventType === "response_item" && payloadType === "function_call_output") {
+        const callId = payload?.["call_id"];
+        const pending = typeof callId === "string" ? pendingShellWrites.get(callId) : undefined;
+        if (pending && typeof callId === "string") {
+          pendingShellWrites.delete(callId);
+          if (codexShellSucceeded(payload?.["output"])) {
+            const humanInput = pending.humanInputIndex == null ? null : result.humanInputs[pending.humanInputIndex];
+            const filesForInput = pending.humanInputIndex == null ? null : humanInputFileDeltas[pending.humanInputIndex];
+            for (const delta of pending.deltas) {
+              allChangedFiles.add(delta.path);
+              result.linesAdded += delta.added;
+              result.linesDeleted += delta.deleted;
+              if (humanInput) {
+                humanInput.lines_added = (humanInput.lines_added ?? 0) + delta.added;
+                humanInput.lines_deleted = (humanInput.lines_deleted ?? 0) + delta.deleted;
+                if (filesForInput) {
+                  appendFileDelta(filesForInput, delta);
+                  humanInput.files_changed = filesForInput.size;
+                }
+              }
+            }
+            result.filesChanged = allChangedFiles.size;
+          }
+        }
       }
       if (eventType === "response_item" && payloadType === "custom_tool_call") {
         result.toolCallCount++;

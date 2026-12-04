@@ -1900,6 +1900,59 @@ describe("src lib collect codex", () => {
     ]);
   });
 
+  // Codex Desktop creates files through exec_command heredocs, which emit neither apply_patch nor
+  // patch_apply_end. A successful command counts as a file change; a failed or dynamic one does not.
+  test("records files written by shell heredocs from exec_command", async () => {
+    const codexHome = join(tmpDir, "codex");
+    const sessionsDir = join(codexHome, "sessions", "codex-shell-writes");
+    await mkdir(sessionsDir, { recursive: true });
+    process.env.CODEX_HOME = codexHome;
+
+    const call = (ts: string, callId: string, cmd: string) => ({
+      type: "response_item",
+      timestamp: ts,
+      payload: { type: "function_call", name: "exec_command", call_id: callId, arguments: JSON.stringify({ cmd, workdir: "/work/proj" }) },
+    });
+    const output = (ts: string, callId: string, code: number) => ({
+      type: "response_item",
+      timestamp: ts,
+      payload: { type: "function_call_output", call_id: callId, output: `Chunk ID: 1\nWall time: 0.0 seconds\nProcess exited with code ${code}\nOutput:\n` },
+    });
+    const events = [
+      {
+        type: "response_item",
+        timestamp: "2026-12-04T02:00:00.000Z",
+        payload: { type: "message", role: "user", content: [{ type: "input_text", text: "write the design doc" }] },
+      },
+      call("2026-12-04T02:01:00.000Z", "c1", "cat > docs/design.md <<'EOF'\n# Design\n\nbody\nEOF"),
+      output("2026-12-04T02:01:01.000Z", "c1", 0),
+      call("2026-12-04T02:02:00.000Z", "c2", "cat > docs/failed.md <<'EOF'\nx\nEOF"),
+      output("2026-12-04T02:02:01.000Z", "c2", 1),
+      call("2026-12-04T02:03:00.000Z", "c3", 'cat > "$OUT" <<EOF\nx\nEOF'),
+      output("2026-12-04T02:03:01.000Z", "c3", 0),
+    ];
+    const rolloutPath = join(sessionsDir, "rollout.jsonl");
+    await writeFile(rolloutPath, events.map((event) => JSON.stringify(event)).join("\n"), "utf-8");
+
+    const db = createCodexStateDb(codexHome);
+    try {
+      insertCodexThread(db, {
+        id: "codex-shell-writes",
+        rolloutPath,
+        createdAt: Math.floor(new Date("2026-12-04T01:59:00.000Z").getTime() / 1000),
+      });
+    } finally {
+      db.close();
+    }
+
+    const [session] = collectCodexSessions("2026-12-04");
+    const [input] = session?.human_inputs ?? [];
+
+    expect(input?.files_changed).toBe(1);
+    expect(input?.lines_added).toBe(3);
+    expect(input?.file_changes?.map((change) => change.path)).toEqual(["/work/proj/docs/design.md"]);
+  });
+
   // Shapes copied from a real Codex Desktop rollout (2026-10-12): the app emits an
   // <external_codex_apps_*> event as its own user message, and the IDE extension prepends
   // "# Context from my IDE setup:" with only the "## My request:" section typed by the human.

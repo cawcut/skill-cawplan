@@ -3,6 +3,7 @@ import { buildDailyApiJson } from "../src/lib/collect/aggregators/daily.js";
 import {
   aggregateFileChanges,
   parseCodexCustomToolPatch,
+  parseShellHeredocWrites,
   relativizePathToRepo,
   relativizeFileChanges,
 } from "../src/lib/collect/aggregators/tool-utils.js";
@@ -133,5 +134,40 @@ describe("buildDailyApiJson session file_changes", () => {
     expect(daily.human_inputs[0]?.file_changes).toEqual([
       { path: "internal/service/a.go", added: 2, deleted: 1 },
     ]);
+  });
+});
+
+describe("parseShellHeredocWrites", () => {
+  test("cat heredoc creates a file and counts its body lines", () => {
+    const cmd = "cat > /tmp/doc/design.md <<'EOF'\n# Title\n\nbody\nEOF";
+    expect(parseShellHeredocWrites(cmd)).toEqual([{ path: "/tmp/doc/design.md", added: 3, deleted: 0 }]);
+  });
+
+  test("append, quoted path, tee and redirect after the heredoc", () => {
+    expect(parseShellHeredocWrites("cat >> notes.md <<EOF\na\nb\nEOF", "/w")).toEqual([
+      { path: "/w/notes.md", added: 2, deleted: 0 },
+    ]);
+    expect(parseShellHeredocWrites('cat > "/a b/x.md" <<EOF\nx\nEOF')).toEqual([{ path: "/a b/x.md", added: 1, deleted: 0 }]);
+    expect(parseShellHeredocWrites("tee -a /t/log.md <<'EOF'\nx\nEOF")).toEqual([{ path: "/t/log.md", added: 1, deleted: 0 }]);
+    expect(parseShellHeredocWrites("cat <<'EOF' > /t/y.md\nx\ny\nEOF")).toEqual([{ path: "/t/y.md", added: 2, deleted: 0 }]);
+  });
+
+  test("works behind cd and with several heredocs", () => {
+    const cmd = "cd /repo && cat > a.md <<'EOF'\n1\nEOF\ncat > b.md <<'EOF'\n1\n2\nEOF";
+    expect(parseShellHeredocWrites(cmd, "/repo")).toEqual([
+      { path: "/repo/a.md", added: 1, deleted: 0 },
+      { path: "/repo/b.md", added: 2, deleted: 0 },
+    ]);
+  });
+
+  test("dynamic paths, device files, reads and unterminated heredocs are skipped", () => {
+    expect(parseShellHeredocWrites('cat > "$OUT" <<EOF\nx\nEOF')).toEqual([]);
+    expect(parseShellHeredocWrites("cat > $HOME/x.md <<EOF\nx\nEOF")).toEqual([]);
+    expect(parseShellHeredocWrites("cat > out/*.md <<EOF\nx\nEOF")).toEqual([]);
+    expect(parseShellHeredocWrites("cat > /dev/null <<EOF\nx\nEOF")).toEqual([]);
+    expect(parseShellHeredocWrites("cat <<EOF\nx\nEOF")).toEqual([]);
+    expect(parseShellHeredocWrites("cat > a.md <<EOF\nx")).toEqual([]);
+    expect(parseShellHeredocWrites("echo hi > a.md")).toEqual([]);
+    expect(parseShellHeredocWrites(undefined)).toEqual([]);
   });
 });
