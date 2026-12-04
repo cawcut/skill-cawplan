@@ -1,6 +1,6 @@
 {
   "name": "cawplan",
-  "version": "0.2.17",
+  "version": "0.2.18",
   "description": "CawPlan agent skills: products, tickets, todos, reports, critical issues, and metrics via the cawplan CLI.",
   "author": {
     "name": "Ubiquiti",

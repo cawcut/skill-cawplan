@@ -417,7 +417,8 @@ function ticketUpdateOptions(command: Command): Command {
     .option("--clear-root-cause", "Clear the root cause analysis (BUGFIX type only)")
     .option("--solution <text>", "Solution description (BUGFIX type only; empty values are rejected)")
     .option("--clear-solution", "Clear the solution description (BUGFIX type only)")
-    .option("--parent_id <id>", "Parent ticket ID")
+    .option("--parent_id <id>", "Parent ticket ID (unique ID)")
+    .option("--clear-parent", "Detach the ticket from its parent (promote it to a top-level ticket)")
     .option("--due_date <date>", "Due date YYYY-MM-DD")
     .option("--assignees <csv>", "Assignee IDs (CSV)")
     .option("--label_ids <csv>", "Label IDs (CSV)")
@@ -443,6 +444,7 @@ async function updateTicket(productId: string, versionId: string | undefined, ti
   if (targetVersionId) body.version_id = targetVersionId;
   Object.assign(body, textFields);
   if (opts.parent_id) body.parent_id = opts.parent_id;
+  if (opts.clearParent === true) body.parent_id = "";
   if (opts.due_date) body.due_date = opts.due_date;
   const assignees = csvToArray(opts.assignees);
   if (assignees) body.assignee_ids = assignees;

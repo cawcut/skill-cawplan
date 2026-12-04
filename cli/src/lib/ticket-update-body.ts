@@ -66,6 +66,9 @@ export function buildTicketUpdateTextFields(opts: Record<string, unknown>): Reco
       throw new TicketUpdateInputError(`${flag} has no ids; omit the flag to leave the field unchanged`);
     }
   }
+  if (opts.clearParent === true && opts.parent_id !== undefined) {
+    throw new TicketUpdateInputError("--parent_id and --clear-parent cannot be used together");
+  }
   const expectedVersion = opts.expected_version;
   if (typeof expectedVersion === "string" && !/^\d+$/.test(expectedVersion.trim())) {
     throw new TicketUpdateInputError(`--expected_version must be a non-negative integer, got "${expectedVersion}"`);
