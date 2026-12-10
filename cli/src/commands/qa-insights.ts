@@ -2021,6 +2021,48 @@ export async function runTestrailExecutionFailures(
   );
 }
 
+export async function runTestrailRunAppendCases(
+  productId: string,
+  versionId: string,
+  runId: string,
+  opts: { caseIds: string; dryRun?: boolean },
+  deps?: CommandDeps,
+): Promise<void> {
+  const command = "qa-insights testrail runs append-cases";
+  const meta: QAInsightsMeta = { product_id: productId, version_id: versionId, dry_run: opts.dryRun === true };
+  const emit = emitter(deps);
+  const runNumber = Number(runId);
+  const values = opts.caseIds.split(",").map((value) => value.trim());
+  const integer = /^\d+$/;
+  const positiveID = (value: string) => integer.test(value) && Number.isSafeInteger(Number(value)) && Number(value) > 0;
+  if (!positiveID(runId) || values.length > 100 || !values.every(positiveID)) {
+    return emit(validationEnvelope(command, meta, new Error("Provide a positive run ID and 1-100 comma-separated positive case IDs.")));
+  }
+  meta.run_id = runNumber;
+  const body = { case_ids: values.map(Number) };
+  if (opts.dryRun) {
+    return emit(buildEnvelope({ outcome: "SUCCESS", command, meta, post_body: body }));
+  }
+  const { envelope } = await performWrite({
+    request: requester(deps),
+    method: "POST",
+    path: versionTestrailApiPath(productId, versionId, `/runs/${runNumber}/cases`),
+    body,
+    command,
+    meta,
+    bodyKey: "post_body",
+    verifySuccess: (data) => {
+      const result = data as { run_id?: unknown; added?: unknown; skipped?: unknown; failed?: unknown } | null;
+      if (result?.run_id !== runNumber || !Array.isArray(result.added) || !Array.isArray(result.skipped) || !Array.isArray(result.failed) ||
+          result.added.length + result.skipped.length + result.failed.length !== values.length) {
+        return "The server did not return a complete run case report. Check the run before retrying.";
+      }
+      return result.failed.length ? `${result.failed.length} case(s) could not be confirmed as appended. See api.data.failed.` : null;
+    },
+  });
+  return emit(envelope);
+}
+
 export async function runTestrailExecutionAddResults(
   productId: string,
   versionId: string,
@@ -2995,6 +3037,17 @@ export function registerQAInsightsCommand(program: Command): void {
     .option("--supersede", "Replace existing Ticket plan mapping when preview flagged supersede")
     .option("--dry-run", "Print request body without calling API")
     .action((productId: string, opts) => runTestrailLinkPlansExecute(productId, opts));
+
+  testrail
+    .command("runs")
+    .description("Work with existing TestRail runs")
+    .command("append-cases <product_id> <version_id> <run_id>")
+    .description("Append selected cases to a mapped TestRail run and report added, skipped and failed cases")
+    .requiredOption("--case-ids <ids>", "Comma-separated TestRail case IDs")
+    .option("--dry-run", "Print the request without calling the API")
+    .action((productId: string, versionId: string, runId: string, opts) =>
+      runTestrailRunAppendCases(productId, versionId, runId, opts),
+    );
 
   const testrailExecution = testrail.command("execution").description("TestRail execution progress");
   testrailExecution
