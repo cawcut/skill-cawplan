@@ -98,6 +98,7 @@ If the chosen route has no implementation for a capability (`-` below), use the 
 | `qa.testrail.plan.execute` | write | `cawplan qa-insights testrail plan execute` | `execute_testrail_plan` | Execute a confirmed TestRail plan preview. |
 | `qa.testrail.plan.preview` | read | `cawplan qa-insights testrail plan preview` | `preview_testrail_plan` | Preview a TestRail plan and return the preview ID. |
 | `qa.testrail.resolve_test` | read | - | `resolve_testrail_test` | Resolve a TestRail tests/view link to a test, run, and writable CawPlan product and version. |
+| `qa.testrail.runs.append_cases` | write | `cawplan qa-insights testrail runs append-cases` | `append_testrail_run_cases` | Append selected TestRail case IDs to a run mapped to the CawPlan version and return added, skipped and failed cases. Confirm the run and case IDs before writing. |
 | `qa_reports.attachment_upload_url` | write | - | `create_qa_report_attachment_upload_url` | Get a presigned PUT URL for one file to embed in a QA report's comment (body: filename, content_length). PUT the bytes to upload_url with no auth header, reference the returned url in the comment HTML, then save it with qa_reports.update (comment replaces the previous one). MCP only; on the CLI use qa_reports.attachments.add. |
 | `qa_reports.attachments.add` | write | `cawplan qa-reports attachments add` | - | Upload local files (file, dir, md_file or html_file) and embed them, with an optional note, into a QA report's comment in a single update. CLI only (reads local files). dry_run lists the files and missing references without uploading or updating. mode is append (default) or replace; block_id picks the report block to replace; base_dir, allow_outside_base and allow_outside_cwd control which local files may be referenced. On MCP use qa_reports.attachment_upload_url, PUT the bytes yourself, then send the comment HTML through qa_reports.update. |
 | `qa_reports.create` | write | `cawplan qa-reports create` | `create_qa_report` | Create a QA report for a product version (body: topic, type, result, status, date_start, date_end, details, ticket_id, module_id, links, ...). CLI-only: body_file passes the same JSON from a file instead of body; prefer it for long JSON and where quoted arguments are rejected. |
@@ -1147,6 +1148,20 @@ Example:
 Example:
 
 - MCP: `resolve_testrail_test {"url": "https://example.testrail.io/index.php?/tests/view/90"}`
+
+### `qa.testrail.runs.append_cases`
+
+| Argument | CLI | MCP |
+|---|---|---|
+| `case_ids` | `--case-ids <comma-separated IDs>` | `body.case_ids (array of integers)` |
+| `product_id` | `<product_id>` | `product_id` |
+| `run_id` | `<run_id>` | `run_id` |
+| `version_id` | `<version_id>` | `version_id` |
+
+Example:
+
+- CLI: `cawplan qa-insights testrail runs append-cases <product_id> <version_id> 42 --case-ids '[301,302]'`
+- MCP: `append_testrail_run_cases {"product_id": "<product_id>", "version_id": "<version_id>", "run_id": 42, "body": {"case_ids": [301, 302]}}`
 
 ### `qa_reports.attachment_upload_url`
 

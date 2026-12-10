@@ -1,5 +1,5 @@
 ---
-version: 0.2.19
+version: 0.2.20
 min_cli_version: 0.0.67
 name: cawplan-plan-create
 description: |

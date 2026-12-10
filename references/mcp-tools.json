@@ -1,5 +1,5 @@
 {
-  "source": "CawPlan backend internal/handler/mcpserver/tools.go @ efcd55dc",
+  "source": "CawPlan backend internal/handler/mcpserver/tools.go @ 7d8889cd",
   "refresh": "python3 scripts/capabilities.py sync-mcp --core-product <path to the CawPlan backend checkout> [--ref origin/dev]",
   "tools": [
     "create_product",
@@ -68,6 +68,7 @@
     "get_qa_risk_rules",
     "get_testrail_execution_summary",
     "resolve_testrail_test",
+    "append_testrail_run_cases",
     "add_testrail_execution_results",
     "get_testrail_execution_failures",
     "get_testrail_attribution",

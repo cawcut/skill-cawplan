@@ -21,6 +21,7 @@ import {
   runTestrailPlanRulesGet,
   runTestrailPlanRulesSet,
   runTestrailResolveUrl,
+  runTestrailRunAppendCases,
   runTestrailSectionsList,
   runTestrailSuiteCreate,
 } from "../src/commands/qa-insights";
@@ -67,6 +68,41 @@ function harness(responses: unknown[] | ((call: Call) => unknown)) {
 }
 
 const ok = (data: unknown) => ({ code: "SUCCESS", msg: "success", data });
+
+describe("TestRail runs append-cases", () => {
+  test("appends to the explicitly selected run and preserves all result details", async () => {
+    const data = {
+      run_id: 42,
+      added: [{ case_id: 6, test_id: 61 }],
+      skipped: [{ case_id: 5, test_id: 50, reason: "ALREADY_IN_RUN" }],
+      failed: [{ case_id: 9, reason: "CASE_NOT_IN_RUN_SUITE" }],
+    };
+    const h = harness([ok(data)]);
+    await runTestrailRunAppendCases(PRODUCT, VERSION, "42", { caseIds: "5, 6, 9" }, h.deps);
+    expect(h.calls).toEqual([{
+      method: "POST",
+      path: `/api/v1/public/openapi/product/${PRODUCT}/versions/${VERSION}/qa/testrail/runs/42/cases`,
+      body: { case_ids: [5, 6, 9] },
+    }]);
+    expect(h.envelope.outcome).toBe("FAILURE");
+    expect(h.envelope.api?.data).toEqual(data);
+  });
+
+  test("dry-run preserves the IDs without sending a request", async () => {
+    const h = harness([]);
+    await runTestrailRunAppendCases(PRODUCT, VERSION, "42", { caseIds: "5,5", dryRun: true }, h.deps);
+    expect(h.calls).toEqual([]);
+    expect(h.envelope.post_body).toEqual({ case_ids: [5, 5] });
+    expect(h.envelope.outcome).toBe("SUCCESS");
+  });
+
+  test("rejects a malformed case list locally", async () => {
+    const h = harness([]);
+    await runTestrailRunAppendCases(PRODUCT, VERSION, "42", { caseIds: "5,,7" }, h.deps);
+    expect(h.calls).toEqual([]);
+    expect(h.envelope.error?.type).toBe("validation");
+  });
+});
 
 async function tempJson(name: string, value: unknown): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "qa-insights-testrail-"));

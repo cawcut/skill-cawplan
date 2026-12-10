@@ -3107,6 +3107,37 @@
         "product_id": "<product_id>",
         "url": "https://example.testrail.io/index.php?/cases/view/10"
       }
+    },
+    "qa.testrail.runs.append_cases": {
+      "summary": "Append selected TestRail case IDs to a run mapped to the CawPlan version and return added, skipped and failed cases. Confirm the run and case IDs before writing.",
+      "write": true,
+      "cli": {
+        "command": "qa-insights testrail runs append-cases",
+        "args": {
+          "product_id": "<product_id>",
+          "version_id": "<version_id>",
+          "run_id": "<run_id>",
+          "case_ids": "--case-ids <comma-separated IDs>"
+        }
+      },
+      "mcp": {
+        "tool": "append_testrail_run_cases",
+        "args": {
+          "product_id": "product_id",
+          "version_id": "version_id",
+          "run_id": "run_id",
+          "case_ids": "body.case_ids (array of integers)"
+        }
+      },
+      "example": {
+        "product_id": "<product_id>",
+        "version_id": "<version_id>",
+        "run_id": 42,
+        "case_ids": [
+          301,
+          302
+        ]
+      }
     }
   }
 }
