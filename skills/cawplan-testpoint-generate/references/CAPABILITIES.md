@@ -4,7 +4,7 @@
 
 Skills name **capabilities** (for example `tickets.search`), not a transport. Resolve each capability to the `cawplan` CLI or to the CawPlan MCP server with these rules.
 
-This copy lists only the capabilities that `cawplan-testpoint-generate` names (13 of 106). Every capability a CawPlan skill can use is in the repository's root `references/CAPABILITIES.md`.
+This copy lists only the capabilities that `cawplan-testpoint-generate` names (16 of 118). Every capability a CawPlan skill can use is in the repository's root `references/CAPABILITIES.md`.
 
 ## Choose a route (required, before the first capability call)
 
@@ -33,6 +33,9 @@ If the chosen route has no implementation for a capability (`-` below), use the 
 | `qa.requirements.resolve` | read | `cawplan qa-insights requirements resolve` | `resolve_qa_requirement` | Get a QA requirement by its display ID (for example REQ-00115) without knowing the product. The CLI also accepts a Browse URL; on MCP pass the display ID (take it from the URL first). CLI route: the result is wrapped as {outcome, command, meta, data}; read the payload from `data` (outcome is SUCCESS or FAILURE). |
 | `qa.requirements.testpoints.list` | read | `cawplan qa-insights testpoints list` | `list_requirement_test_points` | List the test points of one QA requirement. CLI route: the result is wrapped as {outcome, command, meta, data}; read the payload from `data` (outcome is SUCCESS or FAILURE). |
 | `qa.testpoint_review.apply_optimization` | read | `cawplan qa-insights testpoint-review apply-optimization` | - | Apply the AI's {modified, added, questions} output to the review. Part of the local test point review page (served by the CLI on this machine). CLI only. |
+| `qa.testpoint_review.mcp_create` | write | - | `create_qa_test_point_review` | Create a private QA test-point Review draft. |
+| `qa.testpoint_review.mcp_get` | read | - | `get_qa_test_point_review` | Read the latest private QA test-point Review draft and receipt. |
+| `qa.testpoint_review.mcp_update` | write | - | `update_qa_test_point_review` | Revise a draft or save the confirmed revision, in separate requests. |
 | `qa.testpoint_review.open` | read | `cawplan qa-insights testpoint-review open` | - | Serve the review page and open it (no_browser prints the URL instead). Part of the local test point review page (served by the CLI on this machine). CLI only. |
 | `qa.testpoint_review.request_optimize` | read | `cawplan qa-insights testpoint-review request-optimize` | - | Collect the reviewer's comments as an optimization request for the AI. Part of the local test point review page (served by the CLI on this machine). CLI only. |
 | `qa.testpoint_review.save` | write | `cawplan qa-insights testpoint-review save` | - | Archive the reviewed test points to CawPlan for the requirement. dry_run prints the archive body without submitting. Part of the local test point review page (served by the CLI on this machine). CLI only. |
@@ -115,6 +118,43 @@ Example:
 Example:
 
 - CLI: `cawplan qa-insights testpoint-review apply-optimization --review-id <review_id> --output-file /abs/path/out.json`
+
+### `qa.testpoint_review.mcp_create`
+
+| Argument | CLI | MCP |
+|---|---|---|
+| `body` | - | `body (object)` |
+| `product_id` | - | `product_id` |
+| `requirement_id` | - | `requirement_id` |
+
+Example:
+
+- MCP: `create_qa_test_point_review {"product_id": "<product_id>", "requirement_id": "<requirement_id>", "body": {"test_points": [{"title": "SSO login succeeds"}]}}`
+
+### `qa.testpoint_review.mcp_get`
+
+| Argument | CLI | MCP |
+|---|---|---|
+| `product_id` | - | `product_id` |
+| `requirement_id` | - | `requirement_id` |
+| `review_id` | - | `review_id` |
+
+Example:
+
+- MCP: `get_qa_test_point_review {"product_id": "<product_id>", "requirement_id": "<requirement_id>", "review_id": "<review_id>"}`
+
+### `qa.testpoint_review.mcp_update`
+
+| Argument | CLI | MCP |
+|---|---|---|
+| `body` | - | `body (object)` |
+| `product_id` | - | `product_id` |
+| `requirement_id` | - | `requirement_id` |
+| `review_id` | - | `review_id` |
+
+Example:
+
+- MCP: `update_qa_test_point_review {"product_id": "<product_id>", "requirement_id": "<requirement_id>", "review_id": "<review_id>", "body": {"revision": 2, "confirm": true}}`
 
 ### `qa.testpoint_review.open`
 

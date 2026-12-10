@@ -6,6 +6,7 @@ import {
   runTestrailDefectCreateTicket,
   runTestrailDefectDraft,
   runTestrailDefectLinkTicket,
+  runTestrailExecutionAddResultByURL,
   runTestrailExecutionAddResults,
   runTestrailExecutionFailures,
   runTestrailExecutionSummary,
@@ -917,5 +918,42 @@ describe("TestRail execution add-results", () => {
     await runTestrailExecutionAddResults(PRODUCT, VERSION, { body: JSON.stringify(body), dryRun: true }, h.deps);
     expect(h.calls).toHaveLength(0);
     expect(h.envelope.post_body).toEqual(body);
+  });
+});
+
+describe("TestRail execution add-result-by-url", () => {
+  const url = "https://example.testrail.io/index.php?/tests/view/90&group_by=cases:section_id";
+  const requestId = "5ada6bc5-b9e7-45b5-83af-6806f08e53d0";
+  const opts = { url, requestId, status: "Failed", comment: "Repro" };
+  const target = { product_id: PRODUCT, version_id: VERSION, run_id: 32, test_id: 90 };
+
+  test("resolves the link then submits exactly one result through the existing write path", async () => {
+    const h = harness([ok(target), ok([{ result_id: 13, test_id: 90, status_id: 5 }])]);
+    await runTestrailExecutionAddResultByURL(opts, h.deps);
+    expect(h.calls).toHaveLength(2);
+    expect(h.calls[0]).toMatchObject({ method: "GET", path: "/api/v1/public/openapi/qa/testrail/resolve-test", query: { url } });
+    expect(h.calls[1]).toMatchObject({
+      method: "POST",
+      path: `/api/v1/public/openapi/product/${PRODUCT}/versions/${VERSION}/qa/testrail/execution/results`,
+      body: { request_id: requestId, run_id: 32, results: [{ test_id: 90, status: "Failed", comment: "Repro" }] },
+    });
+    expect(h.envelope.outcome).toBe("SUCCESS");
+  });
+
+  test("does not submit when the resolver cannot choose a unique mapping", async () => {
+    const h = harness([{ code: "AMBIGUOUS_TESTRAIL_TARGET", msg: "Ambiguous run" }]);
+    await runTestrailExecutionAddResultByURL(opts, h.deps);
+    expect(h.calls).toHaveLength(1);
+    expect(h.envelope.outcome).toBe("FAILURE");
+  });
+
+  test("dry run resolves the target without writing", async () => {
+    const h = harness([ok(target)]);
+    await runTestrailExecutionAddResultByURL({ url, status: "Failed", dryRun: true }, h.deps);
+    expect(h.calls).toHaveLength(1);
+    expect(h.envelope.post_body).toMatchObject({
+      run_id: 32,
+      request_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    });
   });
 });

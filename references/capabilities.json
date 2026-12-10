@@ -2837,6 +2837,276 @@
           ]
         }
       }
+    },
+    "versions.release_channels.list": {
+      "summary": "List release channels.",
+      "write": false,
+      "cli": null,
+      "mcp": {
+        "tool": "list_release_channels",
+        "args": {
+          "product_id": "product_id"
+        }
+      },
+      "example": {
+        "product_id": "<product_id>"
+      }
+    },
+    "qa.testrail.resolve_test": {
+      "summary": "Resolve a TestRail tests/view link to a test, run, and writable CawPlan product and version.",
+      "write": false,
+      "cli": null,
+      "mcp": {
+        "tool": "resolve_testrail_test",
+        "args": {
+          "url": "url"
+        }
+      },
+      "example": {
+        "url": "https://example.testrail.io/index.php?/tests/view/90"
+      }
+    },
+    "qa.testrail.execution.add_results": {
+      "summary": "Append confirmed results to one mapped TestRail run.",
+      "write": true,
+      "cli": {
+        "command": "qa-insights testrail execution add-results",
+        "args": {
+          "product_id": "<product_id>",
+          "version_id": "<version_id>",
+          "body_file": "--body-file <path>",
+          "body": "--body <json>"
+        }
+      },
+      "mcp": {
+        "tool": "add_testrail_execution_results",
+        "args": {
+          "product_id": "product_id",
+          "version_id": "version_id",
+          "body": "body (object)"
+        }
+      },
+      "example": {
+        "product_id": "<product_id>",
+        "version_id": "<version_id>",
+        "body": {
+          "request_id": "<uuid>",
+          "run_id": 32,
+          "results": [
+            {
+              "test_id": 90,
+              "status": "Failed"
+            }
+          ]
+        }
+      }
+    },
+    "qa.testrail.plan.preview": {
+      "summary": "Preview a TestRail plan and return the preview ID.",
+      "write": false,
+      "cli": {
+        "command": "qa-insights testrail plan preview",
+        "args": {
+          "product_id": "<product_id>",
+          "body_file": "--body-file <path>",
+          "body": "--body <json>"
+        }
+      },
+      "mcp": {
+        "tool": "preview_testrail_plan",
+        "args": {
+          "product_id": "product_id",
+          "body": "body (object)"
+        }
+      },
+      "example": {
+        "product_id": "<product_id>",
+        "body": {
+          "version_id": "<version_id>"
+        }
+      }
+    },
+    "qa.testrail.plan.execute": {
+      "summary": "Execute a confirmed TestRail plan preview.",
+      "write": true,
+      "cli": {
+        "command": "qa-insights testrail plan execute",
+        "args": {
+          "product_id": "<product_id>",
+          "preview_id": "--preview-id <id>",
+          "confirm": "--confirm"
+        }
+      },
+      "mcp": {
+        "tool": "execute_testrail_plan",
+        "args": {
+          "product_id": "product_id",
+          "preview_id": "body.preview_id",
+          "confirm": "body.confirm"
+        }
+      },
+      "example": {
+        "product_id": "<product_id>",
+        "preview_id": "<preview_id>",
+        "confirm": true
+      }
+    },
+    "qa.testrail.import.preview": {
+      "summary": "Preview a TestRail import and return the preview ID.",
+      "write": false,
+      "cli": {
+        "command": "qa-insights testrail import preview",
+        "args": {
+          "product_id": "<product_id>",
+          "body_file": "--body-file <path>",
+          "body": "--body <json>"
+        }
+      },
+      "mcp": {
+        "tool": "preview_testrail_case_import",
+        "args": {
+          "product_id": "product_id",
+          "body": "body (object)"
+        }
+      },
+      "example": {
+        "product_id": "<product_id>",
+        "body": {
+          "source": {
+            "type": "REQUIREMENT",
+            "requirement_id": "<requirement_id>"
+          },
+          "suite_id": 32
+        }
+      }
+    },
+    "qa.testrail.import.execute": {
+      "summary": "Execute a confirmed TestRail import preview.",
+      "write": true,
+      "cli": {
+        "command": "qa-insights testrail import execute",
+        "args": {
+          "product_id": "<product_id>",
+          "preview_id": "--preview-id <id>",
+          "confirm": "--confirm"
+        }
+      },
+      "mcp": {
+        "tool": "execute_testrail_case_import",
+        "args": {
+          "product_id": "product_id",
+          "preview_id": "body.preview_id",
+          "confirm": "body.confirm"
+        }
+      },
+      "example": {
+        "product_id": "<product_id>",
+        "preview_id": "<preview_id>",
+        "confirm": true
+      }
+    },
+    "qa.testrail.jobs.get": {
+      "summary": "Read a TestRail import or plan job status and result.",
+      "write": false,
+      "cli": {
+        "command": "qa-insights testrail jobs get",
+        "args": {
+          "product_id": "<product_id>",
+          "job_id": "<job_id>"
+        }
+      },
+      "mcp": {
+        "tool": "get_testrail_job",
+        "args": {
+          "product_id": "product_id",
+          "job_id": "job_id"
+        }
+      },
+      "example": {
+        "product_id": "<product_id>",
+        "job_id": "<job_id>"
+      }
+    },
+    "qa.testpoint_review.mcp_create": {
+      "summary": "Create a private QA test-point Review draft.",
+      "write": true,
+      "cli": null,
+      "mcp": {
+        "tool": "create_qa_test_point_review",
+        "args": {
+          "product_id": "product_id",
+          "requirement_id": "requirement_id",
+          "body": "body (object)"
+        }
+      },
+      "example": {
+        "product_id": "<product_id>",
+        "requirement_id": "<requirement_id>",
+        "body": {
+          "test_points": [
+            {
+              "title": "SSO login succeeds"
+            }
+          ]
+        }
+      }
+    },
+    "qa.testpoint_review.mcp_get": {
+      "summary": "Read the latest private QA test-point Review draft and receipt.",
+      "write": false,
+      "cli": null,
+      "mcp": {
+        "tool": "get_qa_test_point_review",
+        "args": {
+          "product_id": "product_id",
+          "requirement_id": "requirement_id",
+          "review_id": "review_id"
+        }
+      },
+      "example": {
+        "product_id": "<product_id>",
+        "requirement_id": "<requirement_id>",
+        "review_id": "<review_id>"
+      }
+    },
+    "qa.testpoint_review.mcp_update": {
+      "summary": "Revise a draft or save the confirmed revision, in separate requests.",
+      "write": true,
+      "cli": null,
+      "mcp": {
+        "tool": "update_qa_test_point_review",
+        "args": {
+          "product_id": "product_id",
+          "requirement_id": "requirement_id",
+          "review_id": "review_id",
+          "body": "body (object)"
+        }
+      },
+      "example": {
+        "product_id": "<product_id>",
+        "requirement_id": "<requirement_id>",
+        "review_id": "<review_id>",
+        "body": {
+          "revision": 2,
+          "confirm": true
+        }
+      }
+    },
+    "qa.testrail.attribution": {
+      "summary": "Read the original TestRail actor for an artifact link.",
+      "write": false,
+      "cli": null,
+      "mcp": {
+        "tool": "get_testrail_attribution",
+        "args": {
+          "product_id": "product_id",
+          "url": "url"
+        }
+      },
+      "example": {
+        "product_id": "<product_id>",
+        "url": "https://example.testrail.io/index.php?/cases/view/10"
+      }
     }
   }
 }
