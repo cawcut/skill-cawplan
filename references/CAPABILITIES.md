@@ -75,6 +75,9 @@ If the chosen route has no implementation for a capability (`-` below), use the 
 | `qa.risk_assessment.save` | write | `cawplan qa-insights risk-assessment save` | `save_qa_risk_assessment` | Save a reviewed QA release risk assessment as the version's latest one (body: risk_level, reasons, note, ai_summary, override_rule_engine); each call adds a record, and the server writes an AI summary when ai_summary is omitted. CLI route: run it first with dry_run (prints the body, writes nothing), show the result to the user, and only after their confirmation run it again with confirm, the CLI's safety switch; never pass confirm on the first call. CLI route: the result is wrapped as {outcome, command, meta, api}; read the Open API envelope {code, msg, data} from `api` (outcome is SUCCESS or FAILURE). CLI-only: body_file passes the same JSON from a file instead of body; prefer it for long JSON and where quoted arguments are rejected. A dry_run call does not reach the server: it returns {outcome, command, meta, post_body} with no api. |
 | `qa.risk_rules.get` | read | `cawplan qa-insights risk-rules get` | `get_qa_risk_rules` | Get a product's QA risk rules. CLI route: the result is wrapped as {outcome, command, meta, api}; read the Open API envelope {code, msg, data} from `api` (outcome is SUCCESS or FAILURE). |
 | `qa.testpoint_review.apply_optimization` | read | `cawplan qa-insights testpoint-review apply-optimization` | - | Apply the AI's {modified, added, questions} output to the review. Part of the local test point review page (served by the CLI on this machine). CLI only. |
+| `qa.testpoint_review.mcp_create` | write | - | `create_qa_test_point_review` | Create a private QA test-point Review draft. |
+| `qa.testpoint_review.mcp_get` | read | - | `get_qa_test_point_review` | Read the latest private QA test-point Review draft and receipt. |
+| `qa.testpoint_review.mcp_update` | write | - | `update_qa_test_point_review` | Revise a draft or save the confirmed revision, in separate requests. |
 | `qa.testpoint_review.open` | read | `cawplan qa-insights testpoint-review open` | - | Serve the review page and open it (no_browser prints the URL instead). Part of the local test point review page (served by the CLI on this machine). CLI only. |
 | `qa.testpoint_review.request_optimize` | read | `cawplan qa-insights testpoint-review request-optimize` | - | Collect the reviewer's comments as an optimization request for the AI. Part of the local test point review page (served by the CLI on this machine). CLI only. |
 | `qa.testpoint_review.save` | write | `cawplan qa-insights testpoint-review save` | - | Archive the reviewed test points to CawPlan for the requirement. dry_run prints the archive body without submitting. Part of the local test point review page (served by the CLI on this machine). CLI only. |
@@ -84,9 +87,17 @@ If the chosen route has no implementation for a capability (`-` below), use the 
 | `qa.testpoints.delete` | write | `cawplan qa-insights testpoints delete` | `delete_qa_test_point` | Delete one test point. Confirm the target with the user first. CLI route: the result is wrapped as {outcome, command, meta, api, post_body|patch_body}; read the Open API envelope from `api`. outcome is SUCCESS, FAILURE, NOOP (nothing to change) or UNKNOWN (the write may or may not have happened: do not retry it, check with a read first). CLI-only: dry_run prints the target without sending the request. |
 | `qa.testpoints.list` | read | - | `list_qa_test_points` | List a product's QA test points, optionally narrowed by requirement, module-tree node, approval status, priority or keyword. Paginated. MCP only: this is the product-level list; the CLI's per-requirement test point list returns a different shape and is not a capability. |
 | `qa.testpoints.update` | write | `cawplan qa-insights testpoints update` | `update_qa_test_point` | Update one test point's title, tags, group, priority, or category_code; send only the fields to change. CLI route: the result is wrapped as {outcome, command, meta, api, post_body|patch_body}; read the Open API envelope from `api`. outcome is SUCCESS, FAILURE, NOOP (nothing to change) or UNKNOWN (the write may or may not have happened: do not retry it, check with a read first). CLI-only: dry_run prints the patch body without sending it. CLI-only: body_file passes the same JSON from a file instead of body. |
+| `qa.testrail.attribution` | read | - | `get_testrail_attribution` | Read the original TestRail actor for an artifact link. |
+| `qa.testrail.execution.add_results` | write | `cawplan qa-insights testrail execution add-results` | `add_testrail_execution_results` | Append confirmed results to one mapped TestRail run. |
 | `qa.testrail.execution.failures` | read | `cawplan qa-insights testrail execution failures` | `get_testrail_execution_failures` | List the failed and blocked TestRail execution results of a version, optionally for one run. Paginated with limit and offset. include_flaky computes is_flaky and consecutive_failures from TestRail history (slower). CLI route: the result is wrapped as {outcome, command, meta, api}; read the Open API envelope {code, msg, data} from `api` (outcome is SUCCESS or FAILURE). |
 | `qa.testrail.execution.summary` | read | `cawplan qa-insights testrail execution summary` | `get_testrail_execution_summary` | Get the TestRail execution summary of a version, optionally scoped to one ticket or to plan mappings. refresh bypasses the execution cache and refreshes TestRail status metadata. CLI route: the result is wrapped as {outcome, command, meta, api}; read the Open API envelope {code, msg, data} from `api` (outcome is SUCCESS or FAILURE). |
+| `qa.testrail.import.execute` | write | `cawplan qa-insights testrail import execute` | `execute_testrail_case_import` | Execute a confirmed TestRail import preview. |
+| `qa.testrail.import.preview` | read | `cawplan qa-insights testrail import preview` | `preview_testrail_case_import` | Preview a TestRail import and return the preview ID. |
+| `qa.testrail.jobs.get` | read | `cawplan qa-insights testrail jobs get` | `get_testrail_job` | Read a TestRail import or plan job status and result. |
 | `qa.testrail.mappings.get` | read | `cawplan qa-insights testrail mappings get` | `get_testrail_mappings` | Get a product's TestRail mappings. CLI route: the result is wrapped as {outcome, command, meta, api}; read the Open API envelope {code, msg, data} from `api` (outcome is SUCCESS or FAILURE). |
+| `qa.testrail.plan.execute` | write | `cawplan qa-insights testrail plan execute` | `execute_testrail_plan` | Execute a confirmed TestRail plan preview. |
+| `qa.testrail.plan.preview` | read | `cawplan qa-insights testrail plan preview` | `preview_testrail_plan` | Preview a TestRail plan and return the preview ID. |
+| `qa.testrail.resolve_test` | read | - | `resolve_testrail_test` | Resolve a TestRail tests/view link to a test, run, and writable CawPlan product and version. |
 | `qa_reports.attachment_upload_url` | write | - | `create_qa_report_attachment_upload_url` | Get a presigned PUT URL for one file to embed in a QA report's comment (body: filename, content_length). PUT the bytes to upload_url with no auth header, reference the returned url in the comment HTML, then save it with qa_reports.update (comment replaces the previous one). MCP only; on the CLI use qa_reports.attachments.add. |
 | `qa_reports.attachments.add` | write | `cawplan qa-reports attachments add` | - | Upload local files (file, dir, md_file or html_file) and embed them, with an optional note, into a QA report's comment in a single update. CLI only (reads local files). dry_run lists the files and missing references without uploading or updating. mode is append (default) or replace; block_id picks the report block to replace; base_dir, allow_outside_base and allow_outside_cwd control which local files may be referenced. On MCP use qa_reports.attachment_upload_url, PUT the bytes yourself, then send the comment HTML through qa_reports.update. |
 | `qa_reports.create` | write | `cawplan qa-reports create` | `create_qa_report` | Create a QA report for a product version (body: topic, type, result, status, date_start, date_end, details, ticket_id, module_id, links, ...). CLI-only: body_file passes the same JSON from a file instead of body; prefer it for long JSON and where quoted arguments are rejected. |
@@ -125,6 +136,7 @@ If the chosen route has no implementation for a capability (`-` below), use the 
 | `versions.hold` | write | `cawplan versions hold` | `hold_version` | Record a version hold against a target product and version with a reason. |
 | `versions.list` | read | `cawplan versions list` | `list_versions` | List one product's versions; resolve a version name to version_id. |
 | `versions.release` | write | `cawplan versions release` | `release_version` | Publish the version to one or more channels. Optional release_at is a Unix timestamp. |
+| `versions.release_channels.list` | read | - | `list_release_channels` | List release channels. |
 | `versions.releases` | read | `cawplan releases list` | `get_version_releases` | Get a version's release history. data is a list of version entries; the events are in each entry's release_history[]. |
 | `versions.reset` | write | `cawplan versions reset` | `reset_version` | Reset an INPROGRESS, DELAYED or RELEASED version to NOT_STARTED. Its release records are removed from the history; status, risk and delay records stay. |
 | `versions.revoke` | write | `cawplan versions revoke` | `revoke_version` | Revoke a version from named channels. To revoke all released channels, set all_channels=true and omit channels. |
@@ -834,6 +846,43 @@ Example:
 
 - CLI: `cawplan qa-insights testpoint-review apply-optimization --review-id <review_id> --output-file /abs/path/out.json`
 
+### `qa.testpoint_review.mcp_create`
+
+| Argument | CLI | MCP |
+|---|---|---|
+| `body` | - | `body (object)` |
+| `product_id` | - | `product_id` |
+| `requirement_id` | - | `requirement_id` |
+
+Example:
+
+- MCP: `create_qa_test_point_review {"product_id": "<product_id>", "requirement_id": "<requirement_id>", "body": {"test_points": [{"title": "SSO login succeeds"}]}}`
+
+### `qa.testpoint_review.mcp_get`
+
+| Argument | CLI | MCP |
+|---|---|---|
+| `product_id` | - | `product_id` |
+| `requirement_id` | - | `requirement_id` |
+| `review_id` | - | `review_id` |
+
+Example:
+
+- MCP: `get_qa_test_point_review {"product_id": "<product_id>", "requirement_id": "<requirement_id>", "review_id": "<review_id>"}`
+
+### `qa.testpoint_review.mcp_update`
+
+| Argument | CLI | MCP |
+|---|---|---|
+| `body` | - | `body (object)` |
+| `product_id` | - | `product_id` |
+| `requirement_id` | - | `requirement_id` |
+| `review_id` | - | `review_id` |
+
+Example:
+
+- MCP: `update_qa_test_point_review {"product_id": "<product_id>", "requirement_id": "<requirement_id>", "review_id": "<review_id>", "body": {"revision": 2, "confirm": true}}`
+
 ### `qa.testpoint_review.open`
 
 | Argument | CLI | MCP |
@@ -956,6 +1005,31 @@ Example:
 - CLI: `cawplan qa-insights testpoints update <product_id> <test_point_id> --body '{"title":"SSO login succeeds","priority":"P1"}'`
 - MCP: `update_qa_test_point {"product_id": "<product_id>", "test_point_id": "<test_point_id>", "body": {"title": "SSO login succeeds", "priority": "P1"}}`
 
+### `qa.testrail.attribution`
+
+| Argument | CLI | MCP |
+|---|---|---|
+| `product_id` | - | `product_id` |
+| `url` | - | `url` |
+
+Example:
+
+- MCP: `get_testrail_attribution {"product_id": "<product_id>", "url": "https://example.testrail.io/index.php?/cases/view/10"}`
+
+### `qa.testrail.execution.add_results`
+
+| Argument | CLI | MCP |
+|---|---|---|
+| `body` | `--body <json>` | `body (object)` |
+| `body_file` | `--body-file <path>` | - |
+| `product_id` | `<product_id>` | `product_id` |
+| `version_id` | `<version_id>` | `version_id` |
+
+Example:
+
+- CLI: `cawplan qa-insights testrail execution add-results <product_id> <version_id> --body '{"request_id":"<uuid>","run_id":32,"results":[{"test_id":90,"status":"Failed"}]}'`
+- MCP: `add_testrail_execution_results {"product_id": "<product_id>", "version_id": "<version_id>", "body": {"request_id": "<uuid>", "run_id": 32, "results": [{"test_id": 90, "status": "Failed"}]}}`
+
 ### `qa.testrail.execution.failures`
 
 | Argument | CLI | MCP |
@@ -989,6 +1063,44 @@ Example:
 - CLI: `cawplan qa-insights testrail execution summary <product_id> <version_id> --refresh`
 - MCP: `get_testrail_execution_summary {"product_id": "<product_id>", "version_id": "<version_id>", "refresh": true}`
 
+### `qa.testrail.import.execute`
+
+| Argument | CLI | MCP |
+|---|---|---|
+| `confirm` | `--confirm` | `body.confirm` |
+| `preview_id` | `--preview-id <id>` | `body.preview_id` |
+| `product_id` | `<product_id>` | `product_id` |
+
+Example:
+
+- CLI: `cawplan qa-insights testrail import execute <product_id> --preview-id <preview_id> --confirm`
+- MCP: `execute_testrail_case_import {"product_id": "<product_id>", "body": {"preview_id": "<preview_id>", "confirm": true}}`
+
+### `qa.testrail.import.preview`
+
+| Argument | CLI | MCP |
+|---|---|---|
+| `body` | `--body <json>` | `body (object)` |
+| `body_file` | `--body-file <path>` | - |
+| `product_id` | `<product_id>` | `product_id` |
+
+Example:
+
+- CLI: `cawplan qa-insights testrail import preview <product_id> --body '{"source":{"type":"REQUIREMENT","requirement_id":"<requirement_id>"},"suite_id":32}'`
+- MCP: `preview_testrail_case_import {"product_id": "<product_id>", "body": {"source": {"type": "REQUIREMENT", "requirement_id": "<requirement_id>"}, "suite_id": 32}}`
+
+### `qa.testrail.jobs.get`
+
+| Argument | CLI | MCP |
+|---|---|---|
+| `job_id` | `<job_id>` | `job_id` |
+| `product_id` | `<product_id>` | `product_id` |
+
+Example:
+
+- CLI: `cawplan qa-insights testrail jobs get <product_id> <job_id>`
+- MCP: `get_testrail_job {"product_id": "<product_id>", "job_id": "<job_id>"}`
+
 ### `qa.testrail.mappings.get`
 
 | Argument | CLI | MCP |
@@ -999,6 +1111,42 @@ Example:
 
 - CLI: `cawplan qa-insights testrail mappings get <product_id>`
 - MCP: `get_testrail_mappings {"product_id": "<product_id>"}`
+
+### `qa.testrail.plan.execute`
+
+| Argument | CLI | MCP |
+|---|---|---|
+| `confirm` | `--confirm` | `body.confirm` |
+| `preview_id` | `--preview-id <id>` | `body.preview_id` |
+| `product_id` | `<product_id>` | `product_id` |
+
+Example:
+
+- CLI: `cawplan qa-insights testrail plan execute <product_id> --preview-id <preview_id> --confirm`
+- MCP: `execute_testrail_plan {"product_id": "<product_id>", "body": {"preview_id": "<preview_id>", "confirm": true}}`
+
+### `qa.testrail.plan.preview`
+
+| Argument | CLI | MCP |
+|---|---|---|
+| `body` | `--body <json>` | `body (object)` |
+| `body_file` | `--body-file <path>` | - |
+| `product_id` | `<product_id>` | `product_id` |
+
+Example:
+
+- CLI: `cawplan qa-insights testrail plan preview <product_id> --body '{"version_id":"<version_id>"}'`
+- MCP: `preview_testrail_plan {"product_id": "<product_id>", "body": {"version_id": "<version_id>"}}`
+
+### `qa.testrail.resolve_test`
+
+| Argument | CLI | MCP |
+|---|---|---|
+| `url` | - | `url` |
+
+Example:
+
+- MCP: `resolve_testrail_test {"url": "https://example.testrail.io/index.php?/tests/view/90"}`
 
 ### `qa_reports.attachment_upload_url`
 
@@ -1601,6 +1749,16 @@ Example:
 
 - CLI: `cawplan versions release <product_id> <version_id> --body '{"channels":[{"unique_id":"<channel_id>"}]}'`
 - MCP: `release_version {"product_id": "<product_id>", "version_id": "<version_id>", "body": {"channels": [{"unique_id": "<channel_id>"}]}}`
+
+### `versions.release_channels.list`
+
+| Argument | CLI | MCP |
+|---|---|---|
+| `product_id` | - | `product_id` |
+
+Example:
+
+- MCP: `list_release_channels {"product_id": "<product_id>"}`
 
 ### `versions.releases`
 

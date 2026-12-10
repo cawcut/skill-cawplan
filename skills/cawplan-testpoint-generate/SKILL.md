@@ -1,5 +1,5 @@
 ---
-version: 0.2.18
+version: 0.2.19
 min_cli_version: 0.0.67
 name: cawplan-testpoint-generate
 description: |
@@ -26,7 +26,7 @@ Applies to every path and every tool call in this skill: the user does not need 
 - Verify and retry internally as needed; on success, output the user-visible result specified for that stage directly, without recounting internal operations, command output, or retry counts.
 - Only when automatic recovery is impossible and SQA must act, briefly describe the user-perceivable blocker and the action needed; do not expose internal implementation details.
 - (CLI route) Human Input from the HTML Review is collected by the CLI internally; do not echo, summarize, or stitch page events in Chat or tool results for QA reporting. The capability `qa.testpoint_review.show` needed for Optimize is not affected by this rule.
-- The MCP route has no local Review service, background tasks, or HTML Review, so the items above about them do not apply; the remaining silence rules still apply, and user-visible results follow the MCP branch of §7.1.
+- The MCP route uses a private server-backed Review session in Chat (§7.1). Local Review page and background-task rules apply only to CLI.
 
 ## Bootstrap
 
@@ -36,7 +36,7 @@ This skill works through the `cawplan` CLI or the CawPlan MCP server. Before the
 
 **Reading results**: on the CLI route, capabilities `qa.requirements.resolve`, `qa.requirements.get`, `qa.requirements.testpoints.list` return `{outcome, command, meta, data}`: decide by `outcome` (`SUCCESS` / `FAILURE` / `UNKNOWN`); a `FAILURE` category is in `error.type` (e.g. `validation`, `not_found`); the payload is in `data`. The MCP route returns `{code, msg, data}`: `code` `SUCCESS` counts as `SUCCESS`, any other `code` counts as `FAILURE` (when `code` / `msg` clearly say it does not exist, treat it as `not_found`); the payload is also in `data`; the MCP route has no `UNKNOWN`. Every `SUCCESS` / `FAILURE` / `UNKNOWN` below maps this way. Capability `knowledge.documents.get` returns `{code, msg, data}` on both routes.
 
-**The Review page exists only on the CLI route**: the Review page (capabilities `qa.testpoint_review.start` / `open` / `show` / `request_optimize` / `apply_optimization` / `save`) is served locally by the CLI, and capability `config.env` is also CLI-only. **The MCP route** runs only §1–§6: resolve the Requirement, read the Requirement and its requirement Markdown, read archived test points, generate a test-point draft and present it in the conversation (see the MCP branch of §7.1); then tell SQA that reviewing and saving test points needs the cawplan CLI, and **stop** before any write. The MCP route does not run the post-§7.1 flow (create Review / revision Rounds / archive), must not improvise a substitute review or archive flow, and must not call capability `qa.testpoints.archive` or any other write capability as a substitute.
+**The Review page exists only on the CLI route**. The MCP route runs §1–§6, then uses a private Review session in Chat per §7.1. Use §9.1 to save the confirmed revision. If the MCP connection cannot create, read and revise a Review, explain the missing capability and offer the CLI Review page. Do not bypass Review by directly archiving the draft.
 
 ## Workflow
 
@@ -363,7 +363,7 @@ Then **one requirement-specific re-check**: set the checklist aside, re-read the
 
 **Incremental scope**: at closure, judge coverage on the whole of "N archived + M new this round"; existing titles may absorb candidates; generate M only for gaps, and never modify or resend N. Run this only once before this round's first presentation; do not re-run it automatically after SQA revisions unless explicitly asked to regenerate.
 
-**Internal only, one version**: never output candidates, exclusion reasons, the checking process, checklists, or source markers. After the five steps, produce exactly one final list: on the CLI route it goes to §7 to create the Review, rows added in this stage enter the Review with `status` `unchanged` (not edited by SQA) and map to `is_edited: false` at archive time (§9); the MCP route creates no Review and has no `status` / `is_edited` — present in Chat per the MCP branch of §7.1, then stop.
+**Internal only, one version**: never output candidates, exclusion reasons, the checking process, checklists, or source markers. After the five steps, produce exactly one final list: on the CLI route it goes to §7 to create the Review, rows added in this stage enter the Review with `status` `unchanged` (not edited by SQA) and map to `is_edited: false` at archive time (§9); on MCP, start the private Review in §7.1 before presenting the draft.
 
 ### 7. Present to SQA
 
@@ -374,10 +374,10 @@ Then **one requirement-specific re-check**: set the checklist aside, re-read the
 **Branch by route first**: the Review page is served locally by the CLI and exists only on the CLI route; the MCP route has no Review page.
 
 - **CLI route** → run steps 1–4 below to create the Review and present per §7.2; later revisions and archiving follow §8–§10.
-- **MCP route** → **do not create a Review**; skip steps 1–4 below, §7.2, and §8–§10. Instead output once in Chat: an opening line naming the requirement (`〔需求名〕` follows the same rule as §7.2; do not report the draft count — N/M come only from the Review's return values; verbatim: 「需求「〔需求名〕」的测试点草稿如下：」/ "Draft test points for requirement "〔需求名〕":"; in the incremental case: 「需求「〔需求名〕」本轮新增的测试点草稿如下：」/ "New draft test points for requirement "〔需求名〕" this round:"), the test-point draft table grouped by `group` (columns: No. / Title / Tags / Priority, same format as the Walkthrough examples below; in the incremental case list only this round's M new rows), the complete open-questions list (same format as §7.2; with none, say explicitly "没有存疑项" / "no open questions"), and finally the message below verbatim (**follow the session language**: one of the two, never both), then **stop**. Do not call capability `qa.testpoints.archive` or any other write capability, and do not design a substitute review / archive flow; if SQA later asks to save / archive on the MCP route, just repeat this message.
-
-  > 评审和保存测试点需要 cawplan CLI（Review 页面由 CLI 在本机提供），当前环境不会写入 CawPlan。安装并登录 CLI 后重新发起，即可在 Review 页面评审并保存。
-  > Reviewing and saving test points needs the cawplan CLI (it serves the Review page on this machine); nothing is written to CawPlan from this environment. Install and sign in to the CLI, then ask again to review and save them on the Review page.
+- **MCP route** → start capability `qa.testpoint_review.mcp_create` for the bound product and requirement. Store only this round's new `test_points` and the `questions` with stable IDs and `status: OPEN`. Present the requirement, current draft grouped by category, and questions with their IDs. The review response is the source of truth.
+  - **Questions**: let SQA answer or ignore each question. Read capability `qa.testpoint_review.mcp_get` before each revision. Use capability `qa.testpoint_review.mcp_update` with its latest `revision` and a full replacement `draft`; keep all existing question IDs and text, record supplied answers as `RESOLVED` with `resolution`, and mark only explicitly ignored questions `IGNORED`. Reflect answers in the revised draft. An open question blocks save.
+  - **Draft review and Ask AI**: apply only the requested edits, additions, deletions or feedback-driven refinements to the latest draft. For Ask AI, use the persisted questions and the user's feedback to produce a new draft, store the addressed feedback in `draft.feedback`, and show the updated draft. Preserve untouched rows and their tags, groups and priorities. Record `is_ai_generated` on generated rows and `is_edited` on rows edited in review. Draft revisions do not archive any rows.
+  - **Revision conflicts**: reload and show the latest draft. Apply a proposed change again only after checking it against that draft. Every revision invalidates the previous save confirmation. A draft expires 24 hours after its last change; start a new Review if needed, after reconciling any previous save. Skip local Review steps 1–4, §7.2, §8 and §10.
 
 **CLI route**: once Step 5 yields the final test-point list, create the Review **before outputting anything to Chat**:
 
@@ -530,9 +530,9 @@ Keep telling me changes, or edit directly on the Review page; if it looks good, 
 
 **Never auto-save / auto-submit.** Chat revisions only advance the Round and never trigger archiving; approval like "looks good" ≠ saving to CawPlan (archive path in §9).
 
-### 9. Archive (write — page-only, Chat never calls capability `qa.testpoints.archive` directly)
+### 9. Archive (CLI route)
 
-**The HTML Review page is the only archive entry point.** When SQA says 保存 / 存 / 入库 / `保存到 CawPlan` / 确认提交 (save / store / persist / save to CawPlan / confirm submit) in Chat, **do not** show a confirmation box in Chat or call the archive capability (`qa.testpoints.archive` / `qa.testpoint_review.save`) directly:
+**On the CLI route, archive through the HTML Review page.** When SQA says 保存 / 存 / 入库 / `保存到 CawPlan` / 确认提交 (save / store / persist / save to CawPlan / confirm submit) in Chat, **do not** show a confirmation box in Chat or call the archive capability (`qa.testpoints.archive` / `qa.testpoint_review.save`) directly:
 
 1. If the page service started in §7 is still alive, reuse that background task and `review_url`; **never call capability `qa.testpoint_review.open` a second time**.
 2. If the service has stopped, call capability `qa.testpoint_review.open` (`review_id`, `no_browser`=true) once more in the background and get the new URL.
@@ -579,6 +579,12 @@ The Test Suite Link is built only in this receipt's final display layer: silentl
 
 **On failure/conflict** (page returns 409 unhandled feedback, 409 whole-page lock, 502 archive failure): report the page's error message as-is and guide SQA back to the page to handle it (e.g. resolve open comments first, or retry later); never pretend it succeeded, and never retry on SQA's behalf.
 
+#### 9.1 Archive from MCP Chat
+
+1. Read the current review. Ensure no questions are open, reread archived test points via capability `qa.requirements.testpoints.list`, and show SQA the exact new rows and requirement. Remove any confirmed duplicates from the draft via a revision and show it again. Ask SQA to explicitly confirm saving the displayed revision. Generation, feedback, or approval of draft quality does not authorize saving.
+2. Use capability `qa.testpoint_review.mcp_update` with the same review, `body: {"revision":1,"confirm":true}` using the displayed revision in place of 1. Omit `draft` when saving. On a revision conflict, show the latest draft and ask for confirmation again.
+3. On `SAVED`, use the returned `saved_test_point_ids` and capability `qa.requirements.testpoints.list` to verify the archived rows and report the count. On transport failure or `REVIEW_SAVE_PENDING`, read the Review and reconcile against the original archived IDs and confirmed rows. Never automatically resubmit an uncertain save. If the result cannot be verified, report the uncertainty.
+
 ### 10. UNKNOWN write outcome
 
 **This step now runs page-side, not in Chat.** The `/api/save-to-cawplan` route (triggered by the page's Save to CawPlan button) calls capability `qa.testpoints.archive`; if that returns `outcome: UNKNOWN` (transport failure / post-write 5xx, result indeterminate), the page itself runs the count-reconcile (`testpoints reconcile` with the Review's tracked baseline) and branches on `reconcile.decision` — `count_matched` marks the batch archived without re-submitting, `retry_same_batch`/`count_unexpected` report a failure without silently re-archiving. Chat never sees `UNKNOWN` directly and never calls `testpoints reconcile` itself; it only reports whatever the page's final result was (§9's failure branch) or posts the success receipt (§9.5) when the page succeeded.
@@ -589,9 +595,9 @@ SQA wants to change/delete a row **with `id`** → direct them to Test Suites UI
 
 ## Session state (in-conversation only)
 
-**Binding**: `product_id`, `requirement_id`, `requirement_md` (read this run), `summary` and `url` from `requirement_data`; the CLI route also has `review_id`, `review_url`, and the Review page background task handle/liveness (the MCP route creates no Review and has none of these three; the Review State content below also applies only to the CLI route). `display_id` is not required state for the rest of the flow.
+**Binding**: `product_id`, `requirement_id`, `requirement_md` (read this run), `summary` and `url` from `requirement_data`; the CLI route also has `review_id`, `review_url`, and the Review page background task handle/liveness (MCP keeps the server review_id and displayed revision; the local Review page details below are CLI-only). `display_id` is not required state for the rest of the flow.
 
-**Open questions**: do not keep a second list in session state. Active open questions and their final HTML answers are persisted in the Review State; Chat's first presentation and every revision round read from that State. Chat answers are kept only as the current round's natural-language input and are not written back as question answers.
+**Open questions**: do not keep a second list in session state. On CLI, use the local Review State and its final HTML answers. On MCP, use the saved question statuses and answers in the server Review (§7.1). Read the applicable state before presenting or revising.
 
 **Test-point content itself is not kept in this session state** — the Review State (the persisted data for `review_id`) is the single source of truth (§8). This session state only records "which Requirement / which Review we're working with"; it does not record draft content, who changed which row, `is_edited`, etc. — those are read from the Review State or computed by the page / capability `qa.testpoint_review.apply_optimization`, never maintained again in the Chat conversation.
 
@@ -679,7 +685,7 @@ Authoritative rules live in **Workflow**; this section is navigation only. On co
 | **Two-stage Round (Questions / Review)** — stage decided by the Review State; answer-driven round rules | `references/round-flow.md`; §7.2 / §8 |
 | **Archive / confirm / receipt** | §9 (page-triggered, Chat only reports the result); UNKNOWN reconcile handled page-side → §10 |
 | **Batch-internal dedup** | §5 Step 4 (`id` uniqueness across Rounds is guaranteed by the Review State's `next_seq`, not kept in Chat session state) |
-| **Capabilities** | Generation-time reads (both routes) → capability `qa.requirements.resolve` / `qa.requirements.get` + `knowledge.documents.get` + `qa.requirements.testpoints.list` (§1–§2); Review-related (CLI route only) → capability `qa.testpoint_review.start` / `open` / `show` / `request_optimize` / `apply_optimization` and `config.env` (§7.1/§8/§9); the MCP route stops at §7.1 and writes nothing; parameters and routes → `references/CAPABILITIES.md` |
+| **Capabilities** | Generation-time reads (both routes) → capability `qa.requirements.resolve` / `qa.requirements.get` + `knowledge.documents.get` + `qa.requirements.testpoints.list` (§1–§2); Review-related (CLI route only) → capability `qa.testpoint_review.start` / `open` / `show` / `request_optimize` / `apply_optimization` and `config.env` (§7.1/§8/§9); MCP draft Review and save are in §7.1 and §9.1; parameters and routes → `references/CAPABILITIES.md` |
 | **Trigger boundary** | §1 decision tree: P3 → Box 2; Fallback → Box 1; ticket URL without test-point intent → not this skill |
 | **Failures** | §9 failure/conflict branch; the Review State is kept and no draft is lost |
 
@@ -688,7 +694,7 @@ Authoritative rules live in **Workflow**; this section is navigation only. On co
 - **Generate + create Review + Chat presentation (no archive)** → §5–§7
 - **Chat revision** → §8 (lock → AI → next Round; never edit test-point content directly in Chat)
 - **Archive** → §9 (page Save to CawPlan only; Chat only guides + reports the receipt); UNKNOWN reconcile handled page-side → §10
-- **MCP route** → after §1–§6, present the draft and open questions in Chat per the MCP branch of §7.1, say that reviewing and saving needs the cawplan CLI, then stop; no writes
+- **MCP route** → present and revise in Chat per §7.1, then explicitly confirm, archive, and verify per §9.1
 
 ## References
 

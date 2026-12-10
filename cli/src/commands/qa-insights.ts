@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Command } from "commander";
 import { readFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -2060,6 +2061,60 @@ export async function runTestrailExecutionAddResults(
   return emit(envelope);
 }
 
+export async function runTestrailExecutionAddResultByURL(
+  opts: { url: string; status: string; comment?: string; requestId?: string; dryRun?: boolean },
+  deps?: CommandDeps,
+): Promise<void> {
+  const command = "qa-insights testrail execution add-result-by-url";
+  const meta: QAInsightsMeta = { dry_run: opts.dryRun === true };
+  const emit = emitter(deps);
+  const url = opts.url.trim();
+  const status = opts.status.trim();
+  const requestId = opts.requestId ?? randomUUID();
+  if (!url || !status || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requestId)) {
+    return emit(validationEnvelope(command, meta, new Error("Provide a TestRail URL and result status. When supplied, the request ID must be a UUID.")));
+  }
+
+  const request = requester(deps);
+  const resolved = await performRead({
+    request,
+    path: "/api/v1/public/openapi/qa/testrail/resolve-test",
+    query: { url },
+    command,
+    meta,
+  });
+  if (resolved.envelope) return emit(resolved.envelope);
+  const target = resolved.data as
+    | { product_id?: string; version_id?: string; run_id?: number; test_id?: number }
+    | undefined;
+  if (!target?.product_id || !target.version_id ||
+      !Number.isSafeInteger(target.run_id) || Number(target.run_id) <= 0 ||
+      !Number.isSafeInteger(target.test_id) || Number(target.test_id) <= 0) {
+    return emit(validationEnvelope(command, meta, new Error("TestRail did not resolve to a mapped test and run.")));
+  }
+  meta.product_id = target.product_id;
+  meta.version_id = target.version_id;
+  meta.run_id = target.run_id;
+  const body = {
+    request_id: requestId,
+    run_id: target.run_id,
+    results: [{ test_id: target.test_id, status, ...(opts.comment !== undefined && { comment: opts.comment }) }],
+  };
+  if (opts.dryRun) {
+    return emit(buildEnvelope({ outcome: "SUCCESS", command, meta, post_body: body }));
+  }
+  const { envelope } = await performWrite({
+    request,
+    method: "POST",
+    path: versionTestrailApiPath(target.product_id, target.version_id, "/execution/results"),
+    body,
+    command,
+    meta,
+    bodyKey: "post_body",
+  });
+  return emit(envelope);
+}
+
 export interface TestrailResolveUrlOptions {
   url?: string;
 }
@@ -2983,6 +3038,16 @@ export function registerQAInsightsCommand(program: Command): void {
     .action((productId: string, versionId: string, opts) =>
       runTestrailExecutionAddResults(productId, versionId, opts),
     );
+
+  testrailExecution
+    .command("add-result-by-url")
+    .description("Append a result using a TestRail tests/view link")
+    .requiredOption("--url <url>", "TestRail test instance URL")
+    .requiredOption("--status <name>", "TestRail result status")
+    .option("--request-id <uuid>", "Reuse this request ID when retrying the same result")
+    .option("--comment <text>", "Test result comment")
+    .option("--dry-run", "Resolve and show the result without writing")
+    .action((opts) => runTestrailExecutionAddResultByURL(opts));
 
   testrail
     .command("resolve-url <product_id>")
